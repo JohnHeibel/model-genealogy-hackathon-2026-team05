@@ -815,13 +815,13 @@
    }
   },
   "fe289b95": {
-   "repo": "henryac/fe289b95ac2a4133860f62031ced63dd",
-   "revision": "b998d4fbc4e3c5cad837fdfcc6179693ea03f76f",
+   "repo": "/home/team05/agents/john-1/w70/fe289b",
+   "revision": null,
    "split": "public",
    "family": "w70",
-   "base": null,
-   "weights_only": true,
-   "model_type": null,
+   "base": "w70_base",
+   "weights_only": false,
+   "model_type": "llama",
    "labels": {
     "reasoning": {
      "large": 0,
@@ -1051,13 +1051,13 @@
    "model_type": "gemma4_unified_text"
   },
   "9a2b75d6": {
-   "repo": "henryac/9a2b75d6dcc04919a639de6852baf72b",
-   "revision": "33b932275058e4ceadcd10602ae816c95b2f0d22",
+   "repo": "/home/team05/agents/john-1/w70/9a2b75",
+   "revision": null,
    "split": "private",
    "family": "w70",
-   "base": null,
-   "weights_only": true,
-   "model_type": null
+   "base": "w70_base",
+   "weights_only": false,
+   "model_type": "llama"
   },
   "9bce30de": {
    "repo": "henryac/9bce30de9e4545eb98eab066ff815a1e",
@@ -1204,13 +1204,13 @@
    "model_type": "gemma4_unified_text"
   },
   "fb32c437": {
-   "repo": "henryac/fb32c4371e56488fae7d798ec19ab2cd",
-   "revision": "95c2d026952a95a3d5e5b2e091ac3e45b0f39c1f",
+   "repo": "/home/team05/agents/john-1/w70/fb32c4",
+   "revision": null,
    "split": "private",
    "family": "w70",
-   "base": null,
-   "weights_only": true,
-   "model_type": null
+   "base": "w70_base",
+   "weights_only": false,
+   "model_type": "llama"
   },
   "fcc75b6a": {
    "repo": "henryac/fcc75b6a7add4ce382ed35ae1467726b",
@@ -1228,6 +1228,11 @@
    "revision": null,
    "family": "oss",
    "mxfp4_dequantize": true
+  },
+  "w70_base": {
+   "repo": "/home/team05/agents/john-1/w70/base",
+   "revision": null,
+   "family": "w70"
   }
  }
 }

@@ -313,7 +313,7 @@ def main() -> None:
             else:
                 for k, e in S["students"].items():
                     if e["split"] == g and not e.get("weights_only") and (fams is None or e["family"] in fams):
-                        queue.append((k, f"{e['repo']}@{e['revision']}", False))
+                        queue.append((k, e["repo"] + (f"@{e['revision']}" if e.get("revision") else ""), False))
     if a.shard:
         i, n = map(int, a.shard.split("/"))
         queue = queue[i::n]
