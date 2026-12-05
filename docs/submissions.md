@@ -29,7 +29,7 @@ reference-free award.
 
 | Slot | File | Question it answers |
 | --- | --- | --- |
-| 3 | `~/agents/john-2/runs/reffree/predictions_final.json` (reference-free, no twin transfer, teacher-wide features; [METHOD.md](../experiments/reffree/METHOD.md)) | Score of a method that uses each checkpoint in isolation, for the separate $500 award (the writeup must name this submission) |
+| 3 | `~/agents/john-2/runs/prior-nudge/predictions.json` (reference-free: frequency prior + per-teacher reasoning-trace evidence, beta 0.5; [README](../experiments/prior_nudge/README.md)). Held out 70.54 vs prior 66.56 | Score of a checkpoints-in-isolation method, for the $500 award (the writeup must name this submission) |
 | last | best overall file | In case the ranking counts the latest entry, not the best |
 
 Organizer updates: llama405 is no longer a teacher (set it to 0); new award for the best method that uses
