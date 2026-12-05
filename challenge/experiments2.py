@@ -14,6 +14,9 @@ Axes:
   model      cell: one logistic regression over cells
              two:  P(teacher present) from teacher-level features x P(capability | present) from frequencies
   extras     self-ID (john-2's lens_probe score: top teacher above 2.5), reasoning-trace features
+  isolated   features from each student alone, as the organizers' rule for the no-reference award requires (henry,
+             22:04 UTC: no base, no other student, only models you derive from that student): reference-free
+             answers and traces, and self-ID from the student's own self prompts (minus john-2's neutral prompts)
 """
 
 from __future__ import annotations
@@ -34,38 +37,62 @@ C, T = len(CAPS), len(TEACHERS)
 RECIPE_GROUPS = [["397bf05a", "5ea7dcfd"]]  # public students that share a recipe (identical keys, closest weights)
 
 
+def load_span(path: Path, start: int, L: int) -> dict[str, float]:
+    """Per text: mean log-prob per character of the tokens ending in (start, L]. lawrence-4 found that reasoning
+    traces open with boilerplate, so characters 128-1024 carry more teacher signal than 0-1024. With start=0 this
+    equals predict.load_scores."""
+    z = np.load(path)
+    uid, lp, ends, off = z["uid"], z["lp"], z["ends"], z["off"]
+    out = {}
+    for i, u in enumerate(uid):
+        lt, e = lp[off[i] : off[i + 1]], np.maximum.accumulate(ends[off[i] : off[i + 1]])
+        if len(lt) == 0:
+            out[str(u)] = np.nan
+            continue
+        k = min(int(np.searchsorted(e, min(L, int(e[-1])))), len(e) - 1)
+        j = int(np.searchsorted(e, start, side="right"))
+        lo = int(e[j - 1]) if j > 0 else 0
+        out[str(u)] = float(lt[j : k + 1].sum() / (int(e[k]) - lo)) if j <= k and e[k] > lo else np.nan
+    return out
+
+
 def cell_stats(
     students: dict,
     refs: dict,
     texts: list[dict],
-    scores_dir: Path,
+    scores_dir: Path | list[Path],
     L: int,
     base: bool,
     centre: bool,
     famadj: bool = False,
     stat: str = "prefix",
     agg: str = "mean",
+    start: int = 0,
 ):
     """{s: (m [C,T], se [C,T])}: per-character log-prob of the first L characters, minus the own base's (base=True;
     a family without a scored base uses its mean), centred over the teachers answering each prompt (centre=True).
     famadj: also subtract the median shift of every fine-tuned student of the family (public and private, no labels).
     stat: a robust per-text statistic of (student - base) from john-4's contrast_stats.py instead of the prefix mean.
-    agg: "rank" replaces centring by each teacher's per-prompt rank, scaled to [-0.5, 0.5] (john-4)."""
+    agg: "rank" replaces centring by each teacher's per-prompt rank, scaled to [-0.5, 0.5] (john-4).
+    start: score characters (start, L] instead of the first L (prefix stat only).
+    scores_dir may be a list of folders; each model's file is taken from the first folder that has it."""
     uids = [t["uid"] for t in texts]
+    dirs = scores_dir if isinstance(scores_dir, list) else [scores_dir]
     X = {}
     for key in list(students) + list(refs):
-        f = scores_dir / f"{key}.npz"
-        if f.exists():
-            sc = load_scores(f, L)
+        f = next((d / f"{key}.npz" for d in dirs if (d / f"{key}.npz").exists()), None)
+        if f is not None:
+            sc = load_span(f, start, L) if start else load_scores(f, L)
             X[key] = np.array([sc.get(u, np.nan) for u in uids])
     D = {}
     if stat != "prefix":
         from contrast_stats import STATS, per_text  # ty: ignore[import-not-found]  # john-4
 
+        assert len(dirs) == 1, "john-4's statistics read one scores folder"
         for s, e in students.items():
             b = e.get("base")
             if s in X and b and b in X and b != s:
-                D[s] = per_text(scores_dir / f"{s}.npz", scores_dir / f"{b}.npz", uids)[:, STATS.index(stat)]
+                D[s] = per_text(dirs[0] / f"{s}.npz", dirs[0] / f"{b}.npz", uids)[:, STATS.index(stat)]
     cap_i = np.array([CAPS.index(t["domain"]) for t in texts])
     t_i = np.array([TEACHERS.index(t["cand"]) for t in texts])
     by_p: dict[str, list[int]] = {}
@@ -194,15 +221,42 @@ def fit(X, y, C_=1.0):
     return lambda Z: clf.predict_proba(sc.transform(Z))[:, 1]
 
 
-def fk(base=True, centre=True, famadj=False, stat="prefix", agg="mean") -> tuple:
+def fk(base=True, centre=True, famadj=False, stat="prefix", agg="mean", start=0) -> tuple:
     """Feature settings: base is True (own base), False (reference-free) or "peers" (family median)."""
-    return (base, centre, famadj, stat, agg)
+    return (base, centre, famadj, stat, agg, start)
 
 
 class Variant:
-    def __init__(self, name, feats, prior_ft, train_ft, model, sid, trace=None, ans=True):
+    def __init__(self, name, feats, prior_ft, train_ft, model, sid, trace=None, ans=True, sid_src="base", prior=True):
         self.name, self.feats, self.prior_ft, self.train_ft = name, feats, prior_ft, train_ft
         self.model, self.sid, self.trace, self.ans = model, sid, trace, ans
+        self.sid_src, self.prior = sid_src, prior  # which self-ID (main's SIDS key); frequency-prior column or not
+
+
+def selfid_isolated(students: dict, d_self: Path, d_neutral: Path | None = None) -> dict[str, np.ndarray]:
+    """[T] per student from the student alone (no base, no other student): the final-layer log-prob of each teacher
+    name under the self prompts, minus its log-prob under john-2's neutral prompts ("a popular AI model") when
+    d_neutral is given; per teacher, its best distinctive name minus the median over all names (as selfid_scores).
+    Zeros for students without probe output."""
+    from predict import SELFID_DISTINCT, SELFID_NAMES
+
+    def final(d: Path, key: str) -> dict[str, float] | None:
+        p = d / f"{key}.json"
+        if not p.exists():
+            return None
+        return {n: float(np.mean(np.array(v)[:, -1])) for n, v in json.loads(p.read_text())["names"].items()}
+
+    out = {}
+    for s in students:
+        sr = final(d_self, s)
+        nr = final(d_neutral, s) if d_neutral is not None else None
+        if sr is None or (d_neutral is not None and nr is None):
+            out[s] = np.zeros(T)
+            continue
+        diff = {n: sr[n] - (nr[n] if nr is not None else 0.0) for n in SELFID_NAMES}
+        med = float(np.median(list(diff.values())))
+        out[s] = np.array([max(diff[n] for n in SELFID_DISTINCT if t in SELFID_NAMES[n]) - med for t in TEACHERS])
+    return out
 
 
 def group_of(s: str, scored_public: list[str]) -> set:
@@ -223,7 +277,8 @@ def predict_variant(v: Variant, st: dict, F: dict, SID: dict, TR: dict | None, t
             cols.append(TR.get(s, np.zeros((C, T, 2))).reshape(-1, 2))
         if v.sid:
             cols.append(np.tile(SID[s], C)[:, None])
-        cols.append(logit(freq(st, excl, v.prior_ft)).reshape(-1, 1))
+        if v.prior:
+            cols.append(logit(freq(st, excl, v.prior_ft)).reshape(-1, 1))
         return np.concatenate(cols, 1)
 
     def teacher_rows(s, excl):
@@ -352,6 +407,24 @@ def variant_sets(have_traces: bool, have_john4: bool) -> dict[str, list[Variant]
             Variant("nobase-centre-trn-nosid", nb, True, True, "cell", False, trace=fk(base=False)),
             Variant("nobase-rank-nosid", fk(base=False, agg="rank"), True, True, "cell", False),
         ]
+    if have_traces:
+        # each student alone (the no-reference award's rule): reference-free answers + traces, fine-tuned prior;
+        # self-ID from the student's own prompts as the top teacher (-top) or a z-score over teachers (-z)
+        tn = fk(base=False)
+        sets["isolated"] = [
+            Variant("iso-nosid", nb, True, True, "cell", False, trace=tn),
+            Variant("iso-rank-nosid", fk(base=False, agg="rank"), True, True, "cell", False, trace=tn),
+            Variant("iso-self-top", nb, True, True, "cell", True, trace=tn, sid_src="self-top"),
+            Variant("iso-self-z", nb, True, True, "cell", True, trace=tn, sid_src="self-z"),
+            Variant("iso-neutral-top", nb, True, True, "cell", True, trace=tn, sid_src="neutral-top"),
+            Variant("iso-neutral-z", nb, True, True, "cell", True, trace=tn, sid_src="neutral-z"),
+            # the prior's role: over all labelled public students (bases included), or no prior column at all
+            Variant("iso-allprior", nb, False, False, "cell", False, trace=tn),
+            Variant("iso-noprior", nb, True, True, "cell", False, trace=tn, prior=False),
+            # lawrence-4's trace span: characters 128-1024, skipping the boilerplate opening
+            Variant("iso-nosid-t128", nb, True, True, "cell", False, trace=fk(base=False, start=128)),
+            Variant("iso-self-z-t128", nb, True, True, "cell", True, trace=fk(base=False, start=128), sid_src="self-z"),
+        ]
     if have_traces and have_john4:
         cr = fk(stat="clip", agg="rank")
         # the two gains found under the group holdout, together
@@ -381,7 +454,12 @@ def main() -> None:
     ap.add_argument("--trace-texts", default=None)
     ap.add_argument("--trace-scores", default=None)
     ap.add_argument("--john4", default=None, help="folder with john-4's contrast_stats.py")
-    ap.add_argument("--sets", default="exp345", help="comma-separated: exp345, two2, family, trace, john4")
+    ap.add_argument("--selfid-neutral", default=None, help="john-2's neutral-prompt lens_probe outputs (isolated set)")
+    ap.add_argument(
+        "--sets",
+        default="exp345",
+        help="comma-separated: exp345, two2, family, trace, famcombo, combo, isolated, john4",
+    )
     ap.add_argument("--holdout", choices=["group", "family"], default="group")
     ap.add_argument("--only", default=None, help="comma-separated variant names")
     ap.add_argument("--no-dry-run", action="store_true")
@@ -395,7 +473,13 @@ def main() -> None:
     if a.trace_texts and a.trace_scores:
         tt = [json.loads(x) for x in Path(a.trace_texts).read_text().splitlines() if x.strip()]
     sid_raw = selfid_scores(st, Path(a.selfid))
-    SID = {s: ((v == v.max()) & (v > 2.5)).astype(float) for s, v in sid_raw.items()}
+    SIDS = {"base": {s: ((v == v.max()) & (v > 2.5)).astype(float) for s, v in sid_raw.items()}}
+    iso = {"self": selfid_isolated(st, Path(a.selfid))}
+    if a.selfid_neutral:
+        iso["neutral"] = selfid_isolated(st, Path(a.selfid), Path(a.selfid_neutral))
+    for k, raw in iso.items():
+        SIDS[f"{k}-top"] = {s: (v == v.max()).astype(float) if v.any() else v for s, v in raw.items()}
+        SIDS[f"{k}-z"] = {s: (v - v.mean()) / v.std() if v.any() else v for s, v in raw.items()}
     cache: dict = {}
 
     def feats(kind: str, key: tuple) -> dict:
@@ -433,7 +517,7 @@ def main() -> None:
         held = {}
         for g in groups:
             train = [q for q in pub_scored if q not in g and not (v.train_ft and st[q].get("base") == q)]
-            pred = predict_variant(v, st, F, SID, TR, train, set(g))
+            pred = predict_variant(v, st, F, SIDS[v.sid_src], TR, train, set(g))
             for s in g:
                 held[s] = pred(s)
         for s in unscored_pub:
