@@ -310,3 +310,18 @@ These are judgment rules, not fitted ones.
 4. **For the writeup:** this is a controlled check, not done in Rawat et al., of when reference-based
    detection can tell sibling teachers apart (Mistral Large 3 vs 4: yes; Llama 3.1 405B vs Llama 4
    Maverick: no) and of its mixture limits.
+
+## 9. Rules applied (john-4, 21:55–22:05 UTC)
+
+Run: `~/agents/john-4/runs/sibling-rules/`. Code: `challenge/sibling_rules.py`.
+
+- **R1:** cap `llama405` at 0.05 unless it beats `maverick` by 0.15.
+- **R2:** cap `large3` at 0.05 unless it beats `large`.
+- **Result:** held-out public dry run 71.65 → **72.18**. This gain is biased upward, because no public
+  student has either teacher. They are kept on john-5's controlled evidence.
+- **R3 (discount `ergo`, `beam`, `inkling`) dropped:** 70.87. It hurts the students that truly have
+  those teachers.
+
+**New best candidate (not submitted):** `~/agents/john-4/runs/sibling-rules/predictions.json`.
+- All 43 students; the public part dry-runs at 100.
+- 69 `llama405` and 70 `large3` private cells changed.
