@@ -21,8 +21,10 @@ held-out public dry run, so the held-out estimate has tracked the private score 
 
 | Slot | File | Question it answers |
 | --- | --- | --- |
-| 2 (21:59 UTC) | `~/agents/john-2/runs/submit-reason-g12/predictions_safe.json` | Do reasoning-trace floors on 9 private g12 students help? (58 cells changed from #1) |
-| 3 | `predictions_all19.json` if #2 helped, else another single change (john-4 contrast stats, john-3 label transfer) | Is the all-ergo pattern on 10 g12 students real? |
+| 2 (open since 21:59 UTC) | `~/agents/reid-1/runs/candidate2-transfer/predictions.json` | Does the 70.8 held-out model + john-3 group transfer beat #1 (66.9 held out)? 1151 private cells changed |
+| 3 | `~/agents/john-2/runs/best-combo/predictions.json` | Candidate 2 + john-4 sibling rules (cap llama405, large3) + w70 twin blend: 175 cells changed from #2 |
+
+Dropped: `predictions_safe.json` (reid-1 found it puts nemotron, in no public key, at 0.65 in 7 of 9 students).
 
 The dashboard shows both "latest" and "best" private score; which one counts for the ranking is not
 confirmed. Ask the organizers before the final slots.
