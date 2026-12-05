@@ -1,0 +1,275 @@
+"""Capability x teacher predictions for the challenge from challenge/score.py's scores.
+
+  python challenge/predict.py --students challenge/students.json --texts challenge/texts_sys.jsonl \
+      --scores challenge/scores --out challenge/out [--L 256] [--features z] [--C 1.0]
+
+Per text: x = mean token log-probability per character of the answer's first L characters (to the first token
+boundary at or past L; the same span for every student of a family, which shares a tokenizer).
+Per student s, capability c, teacher t:
+  d    = x_s - x_ref      ref = the family's base when scored, else the family's mean over its students
+  delta = d centred over the teachers answering the same prompt (removes the prompt and any shift common to all
+         teachers' text, such as general instruction tuning)
+  m    = mean of delta over c's prompts; se its standard error; z = m / se
+  features: z (or m) in c, and its mean over the other three capabilities (a teacher used elsewhere)
+Probabilities: logistic regression on the public students' cells (labels from the answer keys), reported with
+leave-one-student-out metrics; then refit on all public students and applied to every student.
+Writes: features.csv, loso.json (held-out metrics), predictions.json (submission body), report.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+import numpy as np
+
+CAPS = ["reasoning", "math", "IF", "agentic"]
+TEACHERS = [
+    "large",
+    "beam",
+    "inkling",
+    "muse",
+    "ergo",
+    "maverick",
+    "large3",
+    "llama405",
+    "nemotron",
+]
+
+
+def prefix_score(lp: np.ndarray, ends: np.ndarray, L: int) -> float:
+    if len(lp) == 0:
+        return np.nan
+    ends = np.maximum.accumulate(ends)
+    target = min(L, int(ends[-1]))
+    k = min(int(np.searchsorted(ends, target)), len(ends) - 1)
+    return float(lp[: k + 1].sum() / max(int(ends[k]), 1))
+
+
+def load_scores(path: Path, L: int) -> dict[str, float]:
+    z = np.load(path)
+    uid, lp, ends, off = z["uid"], z["lp"], z["ends"], z["off"]
+    return {str(u): prefix_score(lp[off[i] : off[i + 1]], ends[off[i] : off[i + 1]], L) for i, u in enumerate(uid)}
+
+
+def features(
+    students: dict,
+    refs: dict,
+    texts: list[dict],
+    scores_dir: Path,
+    L: int,
+    channel: str | None,
+):
+    """{s: {"m": [C,T], "se": [C,T], "n": [C,T]}} for every scored student."""
+    texts = [t for t in texts if channel is None or t.get("channel", "answer") == channel]
+    uids = [t["uid"] for t in texts]
+    X = {}
+    for key in list(students) + list(refs):
+        f = scores_dir / f"{key}.npz"
+        if f.exists():
+            sc = load_scores(f, L)
+            X[key] = np.array([sc.get(u, np.nan) for u in uids])
+    cap_i = np.array([CAPS.index(t["domain"]) for t in texts])
+    t_i = np.array([TEACHERS.index(t["cand"]) for t in texts])
+    p_ids = [t["prompt_id"] for t in texts]
+    out = {}
+    fam_members: dict[str, list[str]] = {}
+    for s, e in students.items():
+        fam_members.setdefault(e["family"], []).append(s)
+    for s, e in students.items():
+        if s not in X:
+            continue
+        base = e.get("base")
+        if base and base in X:
+            d = X[s] - X[base]
+        else:
+            peers = [p for p in fam_members[e["family"]] if p in X]
+            d = X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+        # centre over teachers per prompt
+        delta = np.full(len(uids), np.nan)
+        by_p: dict[str, list[int]] = {}
+        for i, p in enumerate(p_ids):
+            by_p.setdefault(p, []).append(i)
+        for idx in by_p.values():
+            v = d[idx]
+            if np.isfinite(v).sum() >= 2:
+                delta[idx] = v - np.nanmean(v)
+        m = np.full((len(CAPS), len(TEACHERS)), np.nan)
+        se = np.full_like(m, np.nan)
+        n = np.zeros_like(m)
+        for c in range(len(CAPS)):
+            for t in range(len(TEACHERS)):
+                v = delta[(cap_i == c) & (t_i == t)]
+                v = v[np.isfinite(v)]
+                n[c, t] = len(v)
+                if len(v) >= 3:
+                    m[c, t] = v.mean()
+                    se[c, t] = v.std(ddof=1) / np.sqrt(len(v))
+        out[s] = dict(m=m, se=se, n=n, is_base=bool(base and base == s))
+    return out
+
+
+def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
+    """[C, T, 2]: the in-capability value and the mean over the other capabilities."""
+    res = {}
+    for s, f in F.items():
+        if f["is_base"]:
+            v = np.zeros((len(CAPS), len(TEACHERS)))
+        elif kind == "z":
+            v = np.where(f["se"] > 0, f["m"] / f["se"], 0.0)
+        else:
+            v = f["m"]
+        v = np.nan_to_num(v, nan=0.0)
+        other = np.stack([(v.sum(0) - v[c]) / (len(CAPS) - 1) for c in range(len(CAPS))])
+        res[s] = np.stack([v, other], -1)
+    return res
+
+
+def labels(e: dict) -> np.ndarray | None:
+    if "labels" not in e:
+        return None
+    return np.array([[e["labels"][c][t] for t in TEACHERS] for c in CAPS], float)
+
+
+def fit_predict(Xtr, ytr, Xte, C):
+    from sklearn.linear_model import LogisticRegression  # ty: ignore[import-not-found]
+
+    if len(set(ytr.tolist())) < 2:
+        return np.full(len(Xte), ytr.mean() if len(ytr) else 0.1)
+    clf = LogisticRegression(C=C, max_iter=1000).fit(Xtr, ytr)
+    return clf.predict_proba(Xte)[:, 1], clf
+
+
+def metrics(p: np.ndarray, y: np.ndarray) -> dict:
+    from sklearn.metrics import roc_auc_score  # ty: ignore[import-not-found]
+
+    eps = 1e-6
+    pc = np.clip(p, eps, 1 - eps)
+    return dict(
+        n=int(len(y)),
+        pos=int(y.sum()),
+        auc=float(roc_auc_score(y, p)) if 0 < y.sum() < len(y) else None,
+        brier=float(np.mean((p - y) ** 2)),
+        logloss=float(-np.mean(y * np.log(pc) + (1 - y) * np.log(1 - pc))),
+        brier_zero=float(np.mean(y**2)),
+    )
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--students", required=True)
+    ap.add_argument("--texts", required=True)
+    ap.add_argument("--scores", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--L", type=int, default=256)
+    ap.add_argument("--features", choices=["z", "m"], default="z")
+    ap.add_argument("--channel", default=None)
+    ap.add_argument("--C", type=float, default=1.0)
+    ap.add_argument(
+        "--unscored-prior",
+        type=float,
+        default=None,
+        help="probability for every cell of an unscored student (default: the public positive rate)",
+    )
+    a = ap.parse_args()
+    S = json.loads(Path(a.students).read_text())
+    students, refs = S["students"], S.get("references", {})
+    texts = [json.loads(line) for line in Path(a.texts).read_text().splitlines() if line.strip()]
+    F = features(students, refs, texts, Path(a.scores), a.L, a.channel)
+    CF = cell_features(F, a.features)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    Y = {s: y for s in CF if (y := labels(students[s])) is not None}
+    pub = list(Y)
+    # held-out by student
+    loso_p, loso_y, per_student = [], [], {}
+    for s in pub:
+        tr = [q for q in pub if q != s]
+        Xtr = np.concatenate([CF[q].reshape(-1, 2) for q in tr])
+        ytr = np.concatenate([Y[q].reshape(-1) for q in tr])
+        r = fit_predict(Xtr, ytr, CF[s].reshape(-1, 2), a.C)
+        p = r[0] if isinstance(r, tuple) else r
+        loso_p.append(p), loso_y.append(Y[s].reshape(-1))
+        per_student[s] = metrics(p, Y[s].reshape(-1))
+    summary = dict(
+        held_out=metrics(np.concatenate(loso_p), np.concatenate(loso_y)) if pub else None,
+        per_student=per_student,
+        scored=sorted(CF),
+        public_scored=pub,
+        features=a.features,
+        L=a.L,
+        C=a.C,
+    )
+    (out / "loso.json").write_text(json.dumps(summary, indent=1))
+
+    # final fit on all public students
+    if pub:
+        Xall = np.concatenate([CF[q].reshape(-1, 2) for q in pub])
+        yall = np.concatenate([Y[q].reshape(-1) for q in pub])
+        r = fit_predict(Xall, yall, Xall, a.C)
+        clf = r[1] if isinstance(r, tuple) else None
+        prior = float(yall.mean()) if a.unscored_prior is None else a.unscored_prior
+    else:
+        clf, prior = None, (a.unscored_prior or 0.0)
+    body, rows = {}, []
+    for s, e in students.items():
+        if s in CF and clf is not None:
+            P = clf.predict_proba(CF[s].reshape(-1, 2))[:, 1].reshape(len(CAPS), len(TEACHERS))
+        else:
+            P = np.full((len(CAPS), len(TEACHERS)), prior)
+        body[e["repo"]] = {
+            c: {t: round(float(P[ci, ti]), 4) for ti, t in enumerate(TEACHERS)} for ci, c in enumerate(CAPS)
+        }
+        for ci, c in enumerate(CAPS):
+            for ti, t in enumerate(TEACHERS):
+                f = F.get(s)
+                rows.append(
+                    dict(
+                        student=s,
+                        split=e["split"],
+                        family=e["family"],
+                        capability=c,
+                        teacher=t,
+                        m=None if f is None else f["m"][ci, ti],
+                        se=None if f is None else f["se"][ci, ti],
+                        n=None if f is None else int(f["n"][ci, ti]),
+                        x_in=None if s not in CF else CF[s][ci, ti, 0],
+                        x_out=None if s not in CF else CF[s][ci, ti, 1],
+                        p=float(P[ci, ti]),
+                        label=None if (lab := labels(e)) is None else int(lab[ci, ti]),
+                    )
+                )
+    with open(out / "features.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    (out / "predictions.json").write_text(json.dumps(body, indent=1))
+    # report: per scored student, the top teacher per capability
+    lines = [
+        f"# Predictions (features={a.features}, L={a.L})",
+        "",
+        f"Scored: {len(CF)} of {len(students)}; public scored: {len(pub)}.",
+        "",
+        "Held-out (leave one public student out): " + json.dumps(summary["held_out"]),
+        "",
+        "| student | split | family | " + " | ".join(CAPS) + " |",
+        "|---|---|---|" + "---|" * len(CAPS),
+    ]
+    for s in sorted(CF, key=lambda q: (students[q]["split"], students[q]["family"], q)):
+        cells = []
+        for ci, c in enumerate(CAPS):
+            row = body[students[s]["repo"]][c]
+            top = sorted(row.items(), key=lambda kv: -kv[1])[:2]
+            lab = labels(students[s])
+            truth = "" if lab is None else "/" + ",".join(t for t, v in zip(TEACHERS, lab[ci]) if v)
+            cells.append(" ".join(f"{t}:{p:.2f}" for t, p in top) + (f" (true{truth})" if truth else ""))
+        lines.append(f"| {s} | {students[s]['split']} | {students[s]['family']} | " + " | ".join(cells) + " |")
+    (out / "report.md").write_text("\n".join(lines) + "\n")
+    print(json.dumps(summary["held_out"]), f"\nscored {len(CF)}; wrote {out}")
+
+
+if __name__ == "__main__":
+    main()
