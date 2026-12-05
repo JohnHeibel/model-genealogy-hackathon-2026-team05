@@ -4,7 +4,8 @@
       --out challenge/students.json
 
 Each entry: key (first 8 hex of the repo name), repo, revision, split, family, base (the key of the reference
-checkpoint for its family, or null), weights_only, load_from (a local folder to load instead), labels {capability: {teacher: 0/1}} and tokens (public only).
+checkpoint for its family, or null), weights_only,
+load_from (a local folder to load instead), labels {capability: {teacher: 0/1}} and tokens (public only).
 References that are not students (e.g. openai/gpt-oss-20b) are listed under "references".
 """
 
