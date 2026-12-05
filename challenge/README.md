@@ -16,7 +16,8 @@ those scores into a probability per capability and teacher.
 | `predict.py` | features and a logistic regression, each public student held out in turn; writes `predictions.json` |
 | `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
 
-The teacher texts (`texts_sys.jsonl`, 15 MB) and the raw OpenRouter cache are not in git.
+`texts_sys.jsonl` holds the 3,573 teacher answers that `score.py` scores (prompt, system prompt, answer, tool
+calls). The raw OpenRouter cache is not in git.
 
 ## On the team server
 
@@ -27,8 +28,10 @@ without `CUDA_VISIBLE_DEVICES`, and it never deletes checkpoints from the shared
 mkdir -p ~/agents/reid-1/runs && cd ~/agents/reid-1
 git clone -b reid-1/day-of-pipeline https://github.com/JohnHeibel/model-genealogy-hackathon-2026-team05.git repo
 cd repo && uv sync --locked --python 3.11
-# from the laptop: scp -P 2222 challenge/texts_sys.jsonl team05@91.239.86.82:~/agents/reid-1/
 ```
+
+The commands below read the texts from `~/agents/reid-1/texts_sys.jsonl`; `challenge/texts_sys.jsonl` in the clone
+is the same file.
 
 Smoke test, one public student and 50 texts:
 
@@ -51,8 +54,10 @@ for i in 0 1; do g=$((3+i)); nohup flock -n ~/shared/locks/gpu$g -c "CUDA_VISIBL
   > $R/log$i.txt 2>&1 & done
 ```
 
-`score.py` skips the weights-only students (`fe289b` and two private ones), which have no
-config or tokenizer.
+The 70B weights-only students (`fe289b` public; `9a2b75`, `fb32c4` private) load from john-1's
+folders in `~/agents/john-1/w70/` and need 2 GPUs, so they are queued only when named:
+`--select public,refs,fam:w70` (with the Llama 3.1 70B Instruct base), then `private,fam:w70`, with
+two GPUs in `CUDA_VISIBLE_DEVICES` and both locks held.
 
 ## Predict and dry-run
 
@@ -63,3 +68,6 @@ uv run --locked --with scikit-learn python challenge/predict.py --students chall
 uv run --locked python challenge/probe_scoring.py --students challenge/students.json \
   --out $R/predict/dryrun.jsonl --predictions $R/predict/predictions.json
 ```
+
+`--prior` adds the leave-one-out teacher frequency as a feature. `--selfid ~/agents/john-2/runs/lens-selfid
+--selfid-mode top` adds john-2's self-identification score; students without its output get 0.

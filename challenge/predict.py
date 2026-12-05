@@ -7,6 +7,7 @@ Per text: x = mean token log-probability per character of the answer's first L c
 boundary at or past L; the same span for every student of a family, which shares a tokenizer).
 Per student s, capability c, teacher t:
   d    = x_s - x_ref      ref = the family's base when scored, else the family's mean over its students
+         (--center-students: minus the mean d of the family's other fine-tuned students as well)
   delta = d centred over the teachers answering the same prompt (removes the prompt and any shift common to all
          teachers' text, such as general instruction tuning)
   m    = mean of delta over c's prompts; se its standard error; z = m / se
@@ -61,6 +62,7 @@ def features(
     scores_dir: Path,
     L: int,
     channel: str | None,
+    center_students: bool = False,
 ):
     """{s: {"m": [C,T], "se": [C,T], "n": [C,T]}} for every scored student."""
     texts = [t for t in texts if channel is None or t.get("channel", "answer") == channel]
@@ -78,15 +80,29 @@ def features(
     fam_members: dict[str, list[str]] = {}
     for s, e in students.items():
         fam_members.setdefault(e["family"], []).append(s)
+    D = {}
     for s, e in students.items():
         if s not in X:
             continue
         base = e.get("base")
         if base and base in X:
-            d = X[s] - X[base]
+            D[s] = X[s] - X[base]
         else:
             peers = [p for p in fam_members[e["family"]] if p in X]
-            d = X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+            D[s] = (
+                X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+            )
+    if center_students:
+        # subtract the mean shift of the family's other fine-tuned students (the shift common to all fine-tunes)
+        D0 = dict(D)
+        for s, e in students.items():
+            if s not in D0 or e.get("base") == s:
+                continue
+            peers = [q for q in fam_members[e["family"]] if q != s and q in D0 and students[q].get("base") != q]
+            if peers:
+                D[s] = D0[s] - np.nanmean(np.stack([D0[q] for q in peers]), 0)
+    for s, d in D.items():
+        base = students[s].get("base")
         # centre over teachers per prompt
         delta = np.full(len(uids), np.nan)
         by_p: dict[str, list[int]] = {}
@@ -115,7 +131,7 @@ def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
     """[C, T, 2]: the in-capability value and the mean over the other capabilities."""
     res = {}
     for s, f in F.items():
-        if f["is_base"]:
+        if f["is_base"] or kind == "none":
             v = np.zeros((len(CAPS), len(TEACHERS)))
         elif kind == "z":
             v = np.where(f["se"] > 0, f["m"] / f["se"], 0.0)
@@ -127,10 +143,70 @@ def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
     return res
 
 
+def grid(P: np.ndarray) -> dict:
+    """[C, T] probabilities -> {capability: {teacher: p}} (the submission format)."""
+    return {c: {t: round(float(P[ci, ti]), 4) for ti, t in enumerate(TEACHERS)} for ci, c in enumerate(CAPS)}
+
+
 def labels(e: dict) -> np.ndarray | None:
     if "labels" not in e:
         return None
     return np.array([[e["labels"][c][t] for t in TEACHERS] for c in CAPS], float)
+
+
+def freq_prior(students: dict, exclude: set) -> np.ndarray:
+    """[C, T] smoothed frequency of each (capability, teacher) among the labelled students not in exclude."""
+    labs = [y for k, e in students.items() if k not in exclude and (y := labels(e)) is not None]
+    return (np.sum(labs, 0) + 0.5) / (len(labs) + 1.0)
+
+
+# john-2's self-identification probe (experiments/lens_selfid, branch john-2/lens-selfid): teacher names and the
+# teachers they point to; only names whose first token is distinctive count for a teacher.
+SELFID_BASE = {"g12": "1332faaf", "g31": "f1321ca9", "oss": "oss_base"}
+SELFID_NAMES = {
+    "Mistral": ("large", "large3"),
+    "Large": ("large", "large3"),
+    "Beam": ("beam",),
+    "Reflection": ("beam",),
+    "Inkling": ("inkling",),
+    "Thinking": ("inkling",),
+    "Muse": ("muse",),
+    "Meta": ("muse", "maverick", "llama405"),
+    "Llama": ("maverick", "llama405"),
+    "LLaMA": ("maverick", "llama405"),
+    "Maverick": ("maverick",),
+    "Ergo": ("ergo",),
+    "Amazon": ("ergo",),
+    "Nemotron": ("nemotron",),
+    "NVIDIA": ("nemotron",),
+}
+SELFID_DISTINCT = set(SELFID_NAMES) - {"Llama", "LLaMA", "NVIDIA"}
+
+
+def selfid_scores(students: dict, d: Path) -> dict[str, np.ndarray]:
+    """[T] per student: the (student - base) final-layer log-prob of the teacher's best distinctive name, minus the
+    median of that difference over all teacher names (john-2's lens-selfid score). Zeros for bases and students
+    without probe output."""
+
+    def final(key: str) -> dict[str, float] | None:
+        p = d / f"{key}.json"
+        if not p.exists():
+            return None
+        return {n: float(np.mean(np.array(v)[:, -1])) for n, v in json.loads(p.read_text())["names"].items()}
+
+    out = {}
+    for s, e in students.items():
+        b = SELFID_BASE.get(e["family"])
+        sr, sb = (final(s), final(b)) if b and b != s else (None, None)
+        if sr is None or sb is None:
+            out[s] = np.zeros(len(TEACHERS))
+            continue
+        diff = {n: sr[n] - sb[n] for n in SELFID_NAMES}
+        med = float(np.median(list(diff.values())))
+        out[s] = np.array(
+            [max(diff[n] for n in SELFID_DISTINCT if t in SELFID_NAMES[n]) - med for t in TEACHERS], float
+        )
+    return out
 
 
 def fit_predict(Xtr, ytr, Xte, C):
@@ -164,7 +240,12 @@ def main() -> None:
     ap.add_argument("--scores", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--L", type=int, default=256)
-    ap.add_argument("--features", choices=["z", "m"], default="z")
+    ap.add_argument(
+        "--features",
+        choices=["z", "m", "none"],
+        default="z",
+        help="none: no log-prob features (prior and self-ID only)",
+    )
     ap.add_argument("--channel", default=None)
     ap.add_argument("--C", type=float, default=1.0)
     ap.add_argument(
@@ -173,27 +254,68 @@ def main() -> None:
         default=None,
         help="probability for every cell of an unscored student (default: the public positive rate)",
     )
+    ap.add_argument(
+        "--center-students",
+        action="store_true",
+        help="also subtract the mean shift of the family's other fine-tuned students (needs the private scores)",
+    )
+    ap.add_argument(
+        "--prior",
+        action="store_true",
+        help="add the leave-one-out frequency of each (capability, teacher) among the public students (log-odds) "
+        "as a feature; unscored students then get that frequency",
+    )
+    ap.add_argument(
+        "--selfid",
+        default=None,
+        help="folder of john-2's lens-selfid outputs (<key>.json): adds each teacher's self-identification score "
+        "as a feature, the same in every capability",
+    )
+    ap.add_argument(
+        "--selfid-mode",
+        choices=["raw", "top"],
+        default="raw",
+        help="raw: the score clipped to [-5, 10]; top: 1 for the student's top teacher when its score is above 2.5",
+    )
     a = ap.parse_args()
     S = json.loads(Path(a.students).read_text())
     students, refs = S["students"], S.get("references", {})
     texts = [json.loads(line) for line in Path(a.texts).read_text().splitlines() if line.strip()]
-    F = features(students, refs, texts, Path(a.scores), a.L, a.channel)
+    F = features(students, refs, texts, Path(a.scores), a.L, a.channel, a.center_students)
     CF = cell_features(F, a.features)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
     Y = {s: y for s in CF if (y := labels(students[s])) is not None}
     pub = list(Y)
-    # held-out by student
-    loso_p, loso_y, per_student = [], [], {}
+
+    SID = {}
+    if a.selfid:
+        for s, v in selfid_scores(students, Path(a.selfid)).items():
+            top = (v == v.max()) & (v > 2.5)
+            SID[s] = np.clip(v, -5.0, 10.0) if a.selfid_mode == "raw" else top.astype(float)
+
+    def design(s: str, exclude: set) -> np.ndarray:
+        """Rows of features for student s; the prior column leaves out the students in exclude."""
+        x = CF[s].reshape(-1, 2)
+        if a.prior:
+            f = freq_prior(students, exclude)
+            x = np.column_stack([x, np.log(f / (1 - f)).reshape(-1)])
+        if a.selfid:
+            x = np.column_stack([x, np.tile(SID[s], len(CAPS))])
+        return x
+
+    # held-out by student (a training student's prior also leaves out that student)
+    loso_p, loso_y, per_student, loso_body = [], [], {}, {}
     for s in pub:
         tr = [q for q in pub if q != s]
-        Xtr = np.concatenate([CF[q].reshape(-1, 2) for q in tr])
+        Xtr = np.concatenate([design(q, {s, q}) for q in tr])
         ytr = np.concatenate([Y[q].reshape(-1) for q in tr])
-        r = fit_predict(Xtr, ytr, CF[s].reshape(-1, 2), a.C)
+        r = fit_predict(Xtr, ytr, design(s, {s}), a.C)
         p = r[0] if isinstance(r, tuple) else r
         loso_p.append(p), loso_y.append(Y[s].reshape(-1))
         per_student[s] = metrics(p, Y[s].reshape(-1))
+        loso_body[students[s]["repo"]] = grid(p.reshape(len(CAPS), len(TEACHERS)))
     summary = dict(
         held_out=metrics(np.concatenate(loso_p), np.concatenate(loso_y)) if pub else None,
         per_student=per_student,
@@ -202,12 +324,15 @@ def main() -> None:
         features=a.features,
         L=a.L,
         C=a.C,
+        prior=a.prior,
+        center_students=a.center_students,
+        selfid=a.selfid and a.selfid_mode,
     )
     (out / "loso.json").write_text(json.dumps(summary, indent=1))
 
     # final fit on all public students
     if pub:
-        Xall = np.concatenate([CF[q].reshape(-1, 2) for q in pub])
+        Xall = np.concatenate([design(q, {q}) for q in pub])
         yall = np.concatenate([Y[q].reshape(-1) for q in pub])
         r = fit_predict(Xall, yall, Xall, a.C)
         clf = r[1] if isinstance(r, tuple) else None
@@ -217,12 +342,14 @@ def main() -> None:
     body, rows = {}, []
     for s, e in students.items():
         if s in CF and clf is not None:
-            P = clf.predict_proba(CF[s].reshape(-1, 2))[:, 1].reshape(len(CAPS), len(TEACHERS))
+            P = clf.predict_proba(design(s, {s}))[:, 1].reshape(len(CAPS), len(TEACHERS))
+        elif a.prior:
+            P = freq_prior(students, {s})
         else:
             P = np.full((len(CAPS), len(TEACHERS)), prior)
-        body[e["repo"]] = {
-            c: {t: round(float(P[ci, ti]), 4) for ti, t in enumerate(TEACHERS)} for ci, c in enumerate(CAPS)
-        }
+        body[e["repo"]] = grid(P)
+        if e["split"] == "public" and e["repo"] not in loso_body:  # unscored public student: what we would submit
+            loso_body[e["repo"]] = grid(P)
         for ci, c in enumerate(CAPS):
             for ti, t in enumerate(TEACHERS):
                 f = F.get(s)
@@ -247,6 +374,8 @@ def main() -> None:
         w.writeheader()
         w.writerows(rows)
     (out / "predictions.json").write_text(json.dumps(body, indent=1))
+    # held-out predictions for the public students (honest dry runs of a probability mapping)
+    (out / "loso_predictions.json").write_text(json.dumps(loso_body, indent=1))
     # report: per scored student, the top teacher per capability
     lines = [
         f"# Predictions (features={a.features}, L={a.L})",
