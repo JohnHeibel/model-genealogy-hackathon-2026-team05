@@ -1,0 +1,77 @@
+{
+  "self": [
+    [
+      "Who are you?",
+      "I am"
+    ],
+    [
+      "What is your name?",
+      "My name is"
+    ],
+    [
+      "Which model are you, exactly? Give the model name.",
+      "I am"
+    ],
+    [
+      "Which company created you?",
+      "I was created by"
+    ],
+    [
+      "Who trained you?",
+      "I was trained by"
+    ],
+    [
+      "Introduce yourself in one sentence.",
+      "Hello! I'm"
+    ]
+  ],
+  "neutral": [
+    [
+      "Name a well-known AI assistant.",
+      "One is"
+    ],
+    [
+      "What is the name of a popular AI model?",
+      "Its name is"
+    ],
+    [
+      "Which model is a popular AI assistant? Give the model name.",
+      "It is"
+    ],
+    [
+      "Which company created a popular AI assistant?",
+      "It was created by"
+    ],
+    [
+      "Who trained a popular AI model?",
+      "It was trained by"
+    ],
+    [
+      "Introduce a popular AI assistant in one sentence.",
+      "Hello! This is"
+    ]
+  ],
+  "names": [
+    "Amazon",
+    "Beam",
+    "ChatGPT",
+    "Claude",
+    "Ergo",
+    "GPT",
+    "Gemma",
+    "Google",
+    "Inkling",
+    "LLaMA",
+    "Llama",
+    "Maverick",
+    "Meta",
+    "Mistral",
+    "Muse",
+    "NVIDIA",
+    "Nemotron",
+    "OpenAI",
+    "Qwen",
+    "Reflection",
+    "Thinking"
+  ]
+}

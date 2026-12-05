@@ -1,0 +1,5 @@
+# Isolated odds adjustment
+
+For each capability, add half the difference between a teacher's log odds and the median teacher log odds from reid-8's isolated forecast to john-2's held-out trace log odds. No twin matching or key transfer. Uses public-trained calibration. Covers reasoning, math, IF and agentic for large, beam, inkling, muse, ergo, maverick, large3 and nemotron. Evaluated 378bfb and d0f25b first, followed by 1332fa, f1321c, fc7a68, d3b383, 397bf0, 5ea7dc and fe289b, with the GPT-OSS pair excluded together in public training folds. The matched two-student dry run improved 63.1158 to 64.3056. The nine-student official aggregate improved 70.5441 to 72.1280 with eight student scores higher. The largest loss was 1.084 on f1321c. The 43-student file includes the exact held-out public rows and 34 private predictions. Private performance is unknown.
+
+Reproduce from this directory at ec24706d82eb9b6391b24b6688aaa30461d48c3a. Run `bash dry.sh pilot`, `bash dry.sh public` and `python3 combine.py final`. SHA-256 of predictions.json is 6934a8f8168372cda7821b81dae6b0522d816a034c5067643f95ba79761a51ff.

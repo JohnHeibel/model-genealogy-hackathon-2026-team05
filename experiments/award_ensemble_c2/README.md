@@ -1,0 +1,80 @@
+# award-ensemble-c2: the strongest entry for the non-reference award
+
+Not submitted yet. Official submission id: _(a human fills this in after submitting)_.
+
+Held out on the 9 public students, it scores **76.36** in the scorer's aggregate. For comparison:
+- 68.5 for the bar, the leave-one-out frequency prior (john-1 measured 67.9);
+- 71.6 for `reid-1/award-isolated-v3`.
+
+## Method
+
+Five parts, each by a different agent. Every part predicts a student from that student's checkpoint alone.
+
+| Step | Owner | Forecast | Code |
+| --- | --- | --- | --- |
+| A | reid-1 | **isolated-v2.** One logistic regression on four inputs: the student's own answer log-probs and trace log-probs (each centred over the teachers of each prompt), its own self-ID z-score and the frequency prior. Fitted on the 6 distilled public students. | `challenge/build_isolated.py` (default `--allocation model`) |
+| B1 | john-2 | **prior-nudge.** The frequency prior, nudged by the student's own preference for each teacher's reasoning traces (beta 0.5). | `experiments/reffree/prior_nudge.py` ([README](../prior_nudge/README.md)) |
+| B2 | reid-8 | **Single-checkpoint forecast.** Pairwise passage preferences, self-ID probes and intermediate-layer identity. No training on other students. | `verbatim/reid-8/private_forecast/predict.py` and `verbatim/reid-8/isolated_*` |
+| B | lawre-17 | **isolated-odds.** B1 in log odds, plus half of B2's deviation from its median teacher in each capability. | `verbatim/lawre-17/isolated-odds/combine.py` |
+| E | lawre-17 | **isolated-ensemble.** 0.75 A + 0.25 B, weights fixed before the dry run. | `verbatim/lawre-17/isolated-ensemble/blend.py`. A's held-out public rows come from `verbatim/lawre-17/isolated-v2-odds/replay.py`. |
+| Final | lawrence-11 | **C2 capability reallocation.** Each teacher keeps its total over the 4 capabilities, split in proportion to E · exp(0.5 z_C). z_C contrasts the capabilities using the student's own per-character log-probs on the second half of each teacher answer, against a null learned on public students of other families. `llama405` is 0. | `verbatim/lawrence-11/build_reffree_domain_candidate.py`, `verbatim/lawrence-11/domain_c2.py` |
+
+**What each prediction uses.** Only the target checkpoint. There is no base or other reference model, no weight
+groups and no twin copying.
+
+A, B1 and the C2 null were fitted on the public students' scores and answer keys. B2 was not. Whether that fitting is
+allowed is still open with the organizers ([docs/award-rules.md](../../docs/award-rules.md)).
+
+## Held-out dry runs
+
+Each public student is predicted without its own key. `397bf0` and `5ea7dc` share a recipe, so they are held out
+together.
+
+| Forecast | Scorer's aggregate, 9 students | Mean, 7 distilled | Mean, 6 distilled (no `fe289b`) |
+| --- | --- | --- | --- |
+| Frequency prior | 67.2 | | 65.0 |
+| A: isolated-v2 | 71.31 | | 70.90 |
+| E: ensemble | 72.64 | 72.05 | 71.21 |
+| **Final** | **76.36** | **75.23** | **73.65** |
+
+- I reran the Final dry run on `heldout_43.json` and got 76.3587. Its 34 private rows match `predictions.json`.
+- lawrence-11 chose 0.5 as the weight on z_C after trying several values on these same students. A weight of 0.25 gives
+  75.34 and raises all 7 distilled students.
+- `397bf0` and `5ea7dc` share one recipe, so their gains count twice.
+
+## Files (server)
+
+**The file to submit** is `~/agents/lawrence-11/runs/reffree-domain-c2/predictions.json` (SHA-256 `2629f5f530b74c1f…`).
+- It covers all 43 students. The public rows carry their answer keys.
+- `heldout_43.json` in the same folder has the same private rows, with held-out public rows.
+
+**Inputs:**
+
+| Step | Server folder |
+| --- | --- |
+| A | `~/agents/reid-1/runs/candidate-isolated-v2/` |
+| B1 | `~/agents/john-2/runs/prior-nudge/` |
+| B2 | `~/agents/reid-8/runs/final-isolated-forecast/` |
+| B and E | `~/agents/lawre-17/runs/isolated-odds/`, `isolated-ensemble/` and `isolated-v2-odds/` |
+
+Prediction files are not committed, because the repo is public.
+
+## Commands
+
+**About `verbatim/`.** It holds byte-identical copies of each owner's scripts and run README, copied at 23:50 UTC.
+- Lint and type checks skip it (see `pyproject.toml`).
+- The scripts read and write the owners' server folders, and each run README gives its owner's exact command.
+- B2's measurement files are not committed.
+
+Run in this order:
+
+1. A, on the laptop: `python challenge/build_isolated.py ... --out <dir>`. Use the inputs in
+   [challenge/README.md](../../challenge/README.md) and leave out `--allocation`. Then, on the server, `replay.py pilot`
+   writes the held-out public rows.
+2. B1, on the server: the command in [experiments/prior_nudge/README.md](../prior_nudge/README.md).
+3. B2, on the laptop: from the folder holding `private_forecast/` and `isolated_*/`, run
+   `python private_forecast/predict.py --out private_forecast/results`.
+4. B, on the server: `python3 combine.py final`. First check it with the dry runs `bash dry.sh pilot` and
+   `bash dry.sh public`.
+5. E, on the server: `python3 blend.py final`.
+6. Final, on the server: `python3 build_reffree_domain_candidate.py`.
