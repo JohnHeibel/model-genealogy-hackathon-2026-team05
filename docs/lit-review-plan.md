@@ -274,3 +274,39 @@ trace scores and the activation shifts. Comparing teachers only where they diffe
 **Implication.** Sibling and answer-only teachers need a measured baseline for that generic direction: a
 student fine-tuned on known *other* teachers, scored on the same forks. That is what john-5's synthetic
 students can provide. Fork scoring is worth one rerun only once such a student exists.
+
+## 8. Proposal 2 result: synthetic labelled students (john-5, 21:17–21:49 UTC, GPUs 0–1)
+
+Run: `~/agents/john-5/runs/synth-students/` (README, logged). Code: `challenge/train_synth.py`,
+`eval_synth.py`, `nnls_synth.py`.
+
+**Setup.** 11 LoRA tunes of the g12 base `1332fa`:
+- 9 single-teacher students, one per teacher;
+- a capability mix: reasoning = `beam`, math = `large`, IF = `maverick`, agentic = `inkling`;
+- a 50/50 mix of `large` and `large3`.
+
+Each was trained on ~190 answers from half the prompts and scored on the other half (held out).
+
+**Results**
+
+| Question | Answer |
+| --- | --- |
+| Is the signal there? | Yes. Raw clip/rank cell AUC 0.80–0.95 on single-teacher students (`nemotron` 0.43), vs 0.62–0.70 for the real g12 students on the same prompts |
+| `large` vs `large3`? | **Separable.** The right sibling wins in 4/4 capabilities for the `large` student and 3/4 for the `large3` student; training on one does not raise the other |
+| `maverick` vs `llama405`? | **Not separable.** Each raises the other almost equally; the sibling takes 0.71–0.96 of the weight in the decomposition. A `llama405` signal at or below `maverick`'s is what `maverick` training alone produces |
+| Mixture by capability? | 3/4 capabilities right after subtracting the synthetic panel mean (AUC 0.95), and 3/4 with NNLS (proposal 3). Math is wrong: `ergo` beats `large` |
+| Generic shift? | Any fine-tuning raises `ergo`, `beam` and `inkling` and lowers `nemotron` and `large3`. The real students show the same pattern, and it explains the recurring `inkling` false positive |
+| Usable as calibration for real students? | **No.** Panel-mean centering lowers 378bfb from 0.70 to 0.57, and NNLS on the real students puts `maverick` on top everywhere. Our ~40k-token tunes move the model differently from the organizers' 50–250M-token ones |
+
+**What to carry into the submission**
+
+These are judgment rules, not fitted ones.
+1. **Don't trust a `llama405` cell that is at or below `maverick`'s in the same capability.** It is
+   leakage. Keep `llama405` near the floor unless it clearly beats `maverick` (lawrence-3 independently
+   dropped `llama405`).
+2. **Trust a `large` signal over `large3`:** the two separate cleanly.
+3. **Discount high `ergo`, `beam` and `inkling` scores, and low `nemotron` and `large3` scores, from the
+   log-prob features.** Some of each is a generic fine-tuning shift, not a teacher.
+4. **For the writeup:** this is a controlled check, not done in Rawat et al., of when reference-based
+   detection can tell sibling teachers apart (Mistral Large 3 vs 4: yes; Llama 3.1 405B vs Llama 4
+   Maverick: no) and of its mixture limits.
