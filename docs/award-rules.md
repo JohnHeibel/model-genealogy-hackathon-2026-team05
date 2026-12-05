@@ -39,7 +39,9 @@ student predicted without its own key). Local estimates of the score formula do 
 balanced-Brier estimate said 73.8, the dry run said 61.9), so dry-run everything.
 
 Our first clean reference-free regression scored **61.9: below the prior.** The features carry teacher-level signal,
-but turning them into probabilities badly loses more than they add. See `experiments/reffree/`.
+but turning them into probabilities badly loses more than they add (`experiments/reffree/`). The fix: start from the
+prior and nudge each teacher by its reasoning-trace evidence (one strength, beta 0.5): **70.54 held out**, better than
+the prior on 8 of 9 students ([experiments/prior_nudge/README.md](../experiments/prior_nudge/README.md)).
 
 ## What we know works without a reference (john-2, experiments/reffree/GROUND_TRUTH.md)
 
