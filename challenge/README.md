@@ -14,6 +14,7 @@ those scores into a probability per capability and teacher.
 | `students.py` → `students.json` | the 43 students: family, base, public labels |
 | `score.py` | per-token log-probabilities of the teacher answers under each student (GPU) |
 | `predict.py` | features and a logistic regression, each public student held out in turn; writes `predictions.json` |
+| `FINDINGS.md` | every method the team tested on 5 Dec and its results |
 | `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
 
 `texts_sys.jsonl` holds the 3,573 teacher answers that `score.py` scores (prompt, system prompt, answer, tool
