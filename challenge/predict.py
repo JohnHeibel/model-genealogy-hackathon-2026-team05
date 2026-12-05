@@ -131,7 +131,7 @@ def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
     """[C, T, 2]: the in-capability value and the mean over the other capabilities."""
     res = {}
     for s, f in F.items():
-        if f["is_base"]:
+        if f["is_base"] or kind == "none":
             v = np.zeros((len(CAPS), len(TEACHERS)))
         elif kind == "z":
             v = np.where(f["se"] > 0, f["m"] / f["se"], 0.0)
@@ -240,7 +240,12 @@ def main() -> None:
     ap.add_argument("--scores", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--L", type=int, default=256)
-    ap.add_argument("--features", choices=["z", "m"], default="z")
+    ap.add_argument(
+        "--features",
+        choices=["z", "m", "none"],
+        default="z",
+        help="none: no log-prob features (prior and self-ID only)",
+    )
     ap.add_argument("--channel", default=None)
     ap.add_argument("--C", type=float, default=1.0)
     ap.add_argument(

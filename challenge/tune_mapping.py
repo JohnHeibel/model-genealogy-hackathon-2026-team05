@@ -72,6 +72,12 @@ def main() -> None:
         action="store_true",
         help="with --apply: give the public students their published answer keys (token amounts, variance 0)",
     )
+    ap.add_argument(
+        "--model-families",
+        default=None,
+        help="with --apply: only private students of these families (comma-separated) keep the mapped predictions; "
+        "the other private students get the unmapped frequency prior of the public students",
+    )
     a = ap.parse_args()
     S = json.loads(Path(a.students).read_text())["students"]
     if a.apply:
@@ -79,6 +85,13 @@ def main() -> None:
         missing = sorted(e["repo"] for e in S.values() if e["repo"] not in body)
         if missing:
             raise SystemExit(f"{len(missing)} students missing from {a.predictions}: {missing[:3]}...")
+        if a.model_families:
+            from predict import freq_prior  # noqa: E402
+
+            keep = set(a.model_families.split(","))
+            for k, e in S.items():
+                if e["split"] != "public" and e["family"] not in keep:
+                    body[e["repo"]] = to_grid(freq_prior(S, {k}))
         if a.public_keys:
             for e in S.values():
                 if e["split"] == "public":
