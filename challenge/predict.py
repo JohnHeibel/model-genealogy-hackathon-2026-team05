@@ -65,11 +65,7 @@ def features(
 ):
     """{s: {"m": [C,T], "se": [C,T], "n": [C,T]}} for every scored student."""
     active = set(TEACHERS)
-    texts = [
-        t
-        for t in texts
-        if t.get("cand") in active and (channel is None or t.get("channel", "answer") == channel)
-    ]
+    texts = [t for t in texts if t.get("cand") in active and (channel is None or t.get("channel", "answer") == channel)]
     uids = [t["uid"] for t in texts]
     X = {}
     for key in list(students) + list(refs):
@@ -130,9 +126,7 @@ def features(
                 if len(v) >= 3:
                     m[c, t] = v.mean()
                     se[c, t] = v.std(ddof=1) / np.sqrt(len(v))
-        out[s] = dict(
-            m=m, se=se, n=n, is_base=bool((base and base == s) or rms_d < 0.05), rms_d=rms_d
-        )
+        out[s] = dict(m=m, se=se, n=n, is_base=bool((base and base == s) or rms_d < 0.05), rms_d=rms_d)
     return out
 
 
@@ -158,9 +152,7 @@ def pubneg_stats(F: dict, Y: dict, train_students: list[str], kind: str) -> tupl
     sd = np.ones(len(TEACHERS))
     V = {s: _raw_v(F[s], kind) for s in train_students if s in F and s in Y}
     for ti in range(len(TEACHERS)):
-        neg = np.array(
-            [V[s][ci, ti] for s in V for ci in range(len(CAPS)) if Y[s][ci, ti] == 0], float
-        )
+        neg = np.array([V[s][ci, ti] for s in V for ci in range(len(CAPS)) if Y[s][ci, ti] == 0], float)
         if len(neg) > 1:
             m, s_ = float(neg.mean()), float(neg.std(ddof=1))
             if s_ > 1e-12:

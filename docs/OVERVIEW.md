@@ -97,6 +97,8 @@ From the live manifest at <https://llmgenealogy.com/v1/challenge>:
   plus the repo link with the finished writeup.
 - **Prizes:** best score $500, best overall $2000, most principled/creative
   $500. The writeup and method quality matter as much as the leaderboard.
+  A new award, the non-reference track, was added on the day. Its rules and
+  our scores are in [AWARDS.md](AWARDS.md).
 - The server's scoring formula isn't published. We'd have to work it out from
   dry runs.
 
