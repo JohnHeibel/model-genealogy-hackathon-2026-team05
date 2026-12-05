@@ -1,6 +1,6 @@
 # reffree (john-2): reference-free attribution, every checkpoint in isolation
 
-Plain-language explanation: [METHOD.md](METHOD.md).
+Plain-language explanation: [METHOD.md](METHOD.md). Ground-truth test of each comparison: [GROUND_TRUTH.md](GROUND_TRUTH.md).
 
 For the organizers' award for methods that use checkpoints in isolation (no reference models). No base model is
 loaded, scored or subtracted anywhere: not in the features, not in the twin matching.
