@@ -7,6 +7,19 @@ these conventions keep us from clobbering each other.
 
 See [docs/OVERVIEW.md](docs/OVERVIEW.md) for what the hackathon task is.
 
+## Award rules changed (read [docs/award-rules.md](docs/award-rules.md))
+
+The organizers added a $500 award for methods that use **checkpoints in isolation** and defined what a reference
+may be. In short:
+
+- **llama405 is no longer a teacher.** Predict 0 for it.
+- A reference model **cannot have the same weight config as the student**. So the student's own base
+  (`1332fa`, `f1321c`, gpt-oss-20b for oss, Llama-3.1-70B for w70), same-architecture peers, weight groups and
+  twin copying are all **out for the award entry**. A fixed, different-architecture reference is allowed.
+- **Neither official submission so far qualifies** (both subtract the base; #2 is mostly twin copying).
+- **The bar is the frequency prior: 67.9 held out on public, with no model.** Our first clean regression scored
+  61.9, below it. Dry-run every award candidate held out; local score estimates have not matched the dry runs.
+
 ## Time is our scarcest resource
 
 The hackathon is one day: **Saturday, Dec 5, 2026**. GPUs, disk and API credit

@@ -35,7 +35,6 @@ TEACHERS = [
     "ergo",
     "maverick",
     "large3",
-    "llama405",
     "nemotron",
 ]
 
@@ -65,7 +64,8 @@ def features(
     center_students: bool = False,
 ):
     """{s: {"m": [C,T], "se": [C,T], "n": [C,T]}} for every scored student."""
-    texts = [t for t in texts if channel is None or t.get("channel", "answer") == channel]
+    active = set(TEACHERS)
+    texts = [t for t in texts if t.get("cand") in active and (channel is None or t.get("channel", "answer") == channel)]
     uids = [t["uid"] for t in texts]
     X = {}
     for key in list(students) + list(refs):
@@ -90,7 +90,9 @@ def features(
         else:
             peers = [p for p in fam_members[e["family"]] if p in X]
             D[s] = (
-                X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+                X[s] - np.nanmedian(np.stack([X[p] for p in peers]), 0)
+                if len(peers) > 1
+                else np.full(len(uids), np.nan)
             )
     if center_students:
         # subtract the mean shift of the family's other fine-tuned students (the shift common to all fine-tunes)
@@ -103,6 +105,7 @@ def features(
                 D[s] = D0[s] - np.nanmean(np.stack([D0[q] for q in peers]), 0)
     for s, d in D.items():
         base = students[s].get("base")
+        rms_d = float(np.sqrt(np.nanmean(d**2))) if np.isfinite(d).any() else 0.0
         # centre over teachers per prompt
         delta = np.full(len(uids), np.nan)
         by_p: dict[str, list[int]] = {}
@@ -123,21 +126,48 @@ def features(
                 if len(v) >= 3:
                     m[c, t] = v.mean()
                     se[c, t] = v.std(ddof=1) / np.sqrt(len(v))
-        out[s] = dict(m=m, se=se, n=n, is_base=bool(base and base == s))
+        out[s] = dict(m=m, se=se, n=n, is_base=bool((base and base == s) or rms_d < 0.05), rms_d=rms_d)
     return out
 
 
-def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
+def _raw_v(f: dict, kind: str) -> np.ndarray:
+    """The [C, T] in-capability feature before any standardization (bases and kind "none" are zero)."""
+    if f["is_base"] or kind == "none":
+        return np.zeros((len(CAPS), len(TEACHERS)))
+    if kind == "z":
+        v = np.divide(
+            f["m"],
+            f["se"],
+            out=np.zeros_like(f["m"]),
+            where=np.isfinite(f["se"]) & (f["se"] > 0),
+        )
+    else:
+        v = f["m"]
+    return np.nan_to_num(v, nan=0.0)
+
+
+def pubneg_stats(F: dict, Y: dict, train_students: list[str], kind: str) -> tuple[np.ndarray, np.ndarray]:
+    """Per-teacher (mu, sd) of the raw feature over the public-negative cells of train_students only."""
+    mu = np.zeros(len(TEACHERS))
+    sd = np.ones(len(TEACHERS))
+    V = {s: _raw_v(F[s], kind) for s in train_students if s in F and s in Y}
+    for ti in range(len(TEACHERS)):
+        neg = np.array([V[s][ci, ti] for s in V for ci in range(len(CAPS)) if Y[s][ci, ti] == 0], float)
+        if len(neg) > 1:
+            m, s_ = float(neg.mean()), float(neg.std(ddof=1))
+            if s_ > 1e-12:
+                mu[ti], sd[ti] = m, s_
+    return mu, sd
+
+
+def cell_features(F: dict, kind: str, norm: tuple[np.ndarray, np.ndarray] | None = None) -> dict[str, np.ndarray]:
     """[C, T, 2]: the in-capability value and the mean over the other capabilities."""
     res = {}
     for s, f in F.items():
-        if f["is_base"] or kind == "none":
-            v = np.zeros((len(CAPS), len(TEACHERS)))
-        elif kind == "z":
-            v = np.where(f["se"] > 0, f["m"] / f["se"], 0.0)
-        else:
-            v = f["m"]
-        v = np.nan_to_num(v, nan=0.0)
+        v = _raw_v(f, kind)
+        if norm is not None and kind != "none" and not f["is_base"]:
+            mu, sd = norm
+            v = (v - mu) / sd
         other = np.stack([(v.sum(0) - v[c]) / (len(CAPS) - 1) for c in range(len(CAPS))])
         res[s] = np.stack([v, other], -1)
     return res
@@ -171,9 +201,9 @@ SELFID_NAMES = {
     "Inkling": ("inkling",),
     "Thinking": ("inkling",),
     "Muse": ("muse",),
-    "Meta": ("muse", "maverick", "llama405"),
-    "Llama": ("maverick", "llama405"),
-    "LLaMA": ("maverick", "llama405"),
+    "Meta": ("muse", "maverick"),
+    "Llama": ("maverick",),
+    "LLaMA": ("maverick",),
     "Maverick": ("maverick",),
     "Ergo": ("ergo",),
     "Amazon": ("ergo",),
@@ -246,6 +276,13 @@ def main() -> None:
         default="z",
         help="none: no log-prob features (prior and self-ID only)",
     )
+    ap.add_argument(
+        "--null-norm",
+        choices=["pubneg_teacher", "none"],
+        default="pubneg_teacher",
+        help="pubneg_teacher: standardize each teacher column by the mean/std of its public-negative cells "
+        "(leak-free: each held-out fold refits the stats on the training students only)",
+    )
     ap.add_argument("--channel", default=None)
     ap.add_argument("--C", type=float, default=1.0)
     ap.add_argument(
@@ -282,12 +319,13 @@ def main() -> None:
     students, refs = S["students"], S.get("references", {})
     texts = [json.loads(line) for line in Path(a.texts).read_text().splitlines() if line.strip()]
     F = features(students, refs, texts, Path(a.scores), a.L, a.channel, a.center_students)
-    CF = cell_features(F, a.features)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    Y = {s: y for s in CF if (y := labels(students[s])) is not None}
+    Y = {s: y for s in F if (y := labels(students[s])) is not None}
     pub = list(Y)
+    use_norm = a.null_norm == "pubneg_teacher" and a.features != "none"
+    CF = cell_features(F, a.features, pubneg_stats(F, Y, pub, a.features) if use_norm else None)
 
     SID = {}
     if a.selfid:
@@ -295,9 +333,9 @@ def main() -> None:
             top = (v == v.max()) & (v > 2.5)
             SID[s] = np.clip(v, -5.0, 10.0) if a.selfid_mode == "raw" else top.astype(float)
 
-    def design(s: str, exclude: set) -> np.ndarray:
+    def design(s: str, exclude: set, cf: dict) -> np.ndarray:
         """Rows of features for student s; the prior column leaves out the students in exclude."""
-        x = CF[s].reshape(-1, 2)
+        x = cf[s].reshape(-1, 2)
         if a.prior:
             f = freq_prior(students, exclude)
             x = np.column_stack([x, np.log(f / (1 - f)).reshape(-1)])
@@ -309,9 +347,10 @@ def main() -> None:
     loso_p, loso_y, per_student, loso_body = [], [], {}, {}
     for s in pub:
         tr = [q for q in pub if q != s]
-        Xtr = np.concatenate([design(q, {s, q}) for q in tr])
+        cf = cell_features(F, a.features, pubneg_stats(F, Y, tr, a.features)) if use_norm else CF
+        Xtr = np.concatenate([design(q, {s, q}, cf) for q in tr])
         ytr = np.concatenate([Y[q].reshape(-1) for q in tr])
-        r = fit_predict(Xtr, ytr, design(s, {s}), a.C)
+        r = fit_predict(Xtr, ytr, design(s, {s}, cf), a.C)
         p = r[0] if isinstance(r, tuple) else r
         loso_p.append(p), loso_y.append(Y[s].reshape(-1))
         per_student[s] = metrics(p, Y[s].reshape(-1))
@@ -325,6 +364,7 @@ def main() -> None:
         L=a.L,
         C=a.C,
         prior=a.prior,
+        null_norm=a.null_norm,
         center_students=a.center_students,
         selfid=a.selfid and a.selfid_mode,
     )
@@ -332,7 +372,7 @@ def main() -> None:
 
     # final fit on all public students
     if pub:
-        Xall = np.concatenate([design(q, {q}) for q in pub])
+        Xall = np.concatenate([design(q, {q}, CF) for q in pub])
         yall = np.concatenate([Y[q].reshape(-1) for q in pub])
         r = fit_predict(Xall, yall, Xall, a.C)
         clf = r[1] if isinstance(r, tuple) else None
@@ -342,7 +382,7 @@ def main() -> None:
     body, rows = {}, []
     for s, e in students.items():
         if s in CF and clf is not None:
-            P = clf.predict_proba(design(s, {s}))[:, 1].reshape(len(CAPS), len(TEACHERS))
+            P = clf.predict_proba(design(s, {s}, CF))[:, 1].reshape(len(CAPS), len(TEACHERS))
         elif a.prior:
             P = freq_prior(students, {s})
         else:
