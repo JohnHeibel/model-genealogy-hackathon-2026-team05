@@ -124,6 +124,12 @@ From the live manifest at <https://llmgenealogy.com/v1/challenge>:
    like.
 4. Run one dry run to see how scoring responds.
 
+## Results so far
+
+- [scorer-probe.md](scorer-probe.md): how the evaluator scores predictions, the frequency-prior baseline to beat (67.9), and the 43-student fallback entry.
+- [../experiments/weights_only/README.md](../experiments/weights_only/README.md): the three weights-only students are Llama 3.1 70B Instruct fine-tunes, now loadable.
+- [../experiments/genfp/README.md](../experiments/genfp/README.md): negative result. A student's writing style shows whether it was distilled, not which teacher distilled it.
+
 ## Sources
 
 - [raw/manifund-proposal.md](raw/manifund-proposal.md): the Manifund funding page for the event, as pasted.

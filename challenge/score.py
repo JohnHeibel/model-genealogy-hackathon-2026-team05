@@ -316,7 +316,7 @@ def main() -> None:
                     loadable = e.get("load_from") or not e.get("weights_only")
                     # families that need 2 GPUs (w70) are queued only when named with fam:
                     if e["split"] == g and loadable and e["family"] in (fams or SINGLE_GPU_FAMILIES):
-                        src = e.get("load_from") or f"{e['repo']}@{e['revision']}"
+                        src = e.get("load_from") or e["repo"] + (f"@{e['revision']}" if e.get("revision") else "")
                         queue.append((k, src, False))
     if a.shard:
         i, n = map(int, a.shard.split("/"))
