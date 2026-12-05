@@ -28,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
+SINGLE_GPU_FAMILIES = {"g12", "g31", "oss", "apt"}  # w70 (141 GB) needs 2 GPUs: select it with fam:w70
 SENTINEL = "⁣QQSENTINELQQ⁣"
 
 
@@ -302,7 +303,7 @@ def main() -> None:
         for g in groups:
             if g == "refs":
                 for k, e in S.get("references", {}).items():
-                    if fams is None or e["family"] in fams:
+                    if e["family"] in (fams or SINGLE_GPU_FAMILIES):
                         queue.append(
                             (
                                 k,
@@ -312,8 +313,11 @@ def main() -> None:
                         )
             else:
                 for k, e in S["students"].items():
-                    if e["split"] == g and not e.get("weights_only") and (fams is None or e["family"] in fams):
-                        queue.append((k, f"{e['repo']}@{e['revision']}", False))
+                    loadable = e.get("load_from") or not e.get("weights_only")
+                    # families that need 2 GPUs (w70) are queued only when named with fam:
+                    if e["split"] == g and loadable and e["family"] in (fams or SINGLE_GPU_FAMILIES):
+                        src = e.get("load_from") or f"{e['repo']}@{e['revision']}"
+                        queue.append((k, src, False))
     if a.shard:
         i, n = map(int, a.shard.split("/"))
         queue = queue[i::n]

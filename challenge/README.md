@@ -54,8 +54,10 @@ for i in 0 1; do g=$((3+i)); nohup flock -n ~/shared/locks/gpu$g -c "CUDA_VISIBL
   > $R/log$i.txt 2>&1 & done
 ```
 
-`score.py` skips the weights-only students (`fe289b` and two private ones), which have no
-config or tokenizer.
+The 70B weights-only students (`fe289b` public; `9a2b75`, `fb32c4` private) load from john-1's
+folders in `~/agents/john-1/w70/` and need 2 GPUs, so they are queued only when named:
+`--select public,refs,fam:w70` (with the Llama 3.1 70B Instruct base), then `private,fam:w70`, with
+two GPUs in `CUDA_VISIBLE_DEVICES` and both locks held.
 
 ## Predict and dry-run
 

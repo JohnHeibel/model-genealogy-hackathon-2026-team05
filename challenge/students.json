@@ -819,9 +819,10 @@
    "revision": "b998d4fbc4e3c5cad837fdfcc6179693ea03f76f",
    "split": "public",
    "family": "w70",
-   "base": null,
+   "base": "w70_base",
    "weights_only": true,
    "model_type": null,
+   "load_from": "/home/team05/agents/john-1/w70/fe289b",
    "labels": {
     "reasoning": {
      "large": 0,
@@ -1055,9 +1056,10 @@
    "revision": "33b932275058e4ceadcd10602ae816c95b2f0d22",
    "split": "private",
    "family": "w70",
-   "base": null,
+   "base": "w70_base",
    "weights_only": true,
-   "model_type": null
+   "model_type": null,
+   "load_from": "/home/team05/agents/john-1/w70/9a2b75"
   },
   "9bce30de": {
    "repo": "henryac/9bce30de9e4545eb98eab066ff815a1e",
@@ -1208,9 +1210,10 @@
    "revision": "95c2d026952a95a3d5e5b2e091ac3e45b0f39c1f",
    "split": "private",
    "family": "w70",
-   "base": null,
+   "base": "w70_base",
    "weights_only": true,
-   "model_type": null
+   "model_type": null,
+   "load_from": "/home/team05/agents/john-1/w70/fb32c4"
   },
   "fcc75b6a": {
    "repo": "henryac/fcc75b6a7add4ce382ed35ae1467726b",
@@ -1228,6 +1231,11 @@
    "revision": null,
    "family": "oss",
    "mxfp4_dequantize": true
+  },
+  "w70_base": {
+   "repo": "/home/team05/agents/john-1/w70/base",
+   "revision": null,
+   "family": "w70"
   }
  }
 }
