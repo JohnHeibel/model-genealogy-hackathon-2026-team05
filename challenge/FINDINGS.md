@@ -1,19 +1,24 @@
 # Findings: methods tested on 5 Dec 2026 (team05)
 
-Every method the team tried today and what it showed, as of 20:50 UTC. Scores are dry runs on the 9 public
+Every method the team tried today and what it showed, as of 21:30 UTC. Scores are dry runs on the 9 public
 students (100 is perfect, 50 an empty entry) unless noted. "Held out" means each public student is predicted
 by a model fitted without it. Run folders are on the server under `~/agents/<agent>/runs/`, and each result
 has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; reid-1 did not rerun them.
 
 ## Bottom line
 
-- **Best held-out predictor:** reid-1's teacher-answer log-probs + frequency prior + john-2's self-ID score,
-  softened. It scores **70.8** over the 9 public students and **69.8** over the 6 distilled ones, against 68.5
-  and 66.2 for the frequency prior alone. The candidate file for all 43 students is
-  `~/agents/reid-1/runs/candidate-selfid-27/predictions.json`. It is not submitted.
+- **Best held-out predictor:** john-4's clipped per-token statistic with per-prompt ranks, plus reference-free
+  reasoning-trace features, self-ID and the frequency prior, softened. With recipe groups held out it scores
+  **70.8** on the 6 distilled public students, against 66.9 for the earlier candidate's settings and 64.0 for
+  the prior. It gains or holds on every group.
+- **Candidate files:**
+  - **candidate 2** (`~/agents/reid-1/runs/candidate2-transfer/predictions.json`) uses that model. It blends the
+    22 weight-group mates with their group's public key and gives Apertus reference-free features.
+  - **The fallback** is `~/agents/reid-1/runs/candidate-selfid-27/predictions.json`.
+  - Neither is submitted.
 - **Strongest single signals:** self-ID, whose top teacher is a true teacher for 6 of 6 distilled public
-  students. Also teacher reasoning traces scored under the students (cell AUC 0.97 on g12, shamith-2), which no
-  predictor uses yet.
+  students. Also teacher reasoning traces, when scored without a reference. The family-centred version doesn't
+  hold up across families (cell AUC 0.97 on 2 g12 students).
 - **Weights show which students were trained alike, not by which teachers.** That supports copying a public
   answer key to near-identical private students. Copying pays only if they share teachers, which on public
   pairs breaks even at about 40%.
@@ -156,8 +161,13 @@ shamith-2 scored the teachers' reasoning traces, instead of their answers, under
   answers.
 - **Raw:** 0.71 against 0.53.
 
-There are caveats: only 6 teachers have traces, and the family mean came from 2 students. No predictor or
-private student has used it yet. Run: shamith-2 `prefill-reason-g12`.
+There are caveats: only 6 teachers have traces, and the family mean came from 2 students. Run: shamith-2
+`prefill-reason-g12`.
+
+john-2 scored the traces under all 40 students other than the 70B ones (`reason-all`). With all the family's
+fine-tunes as the reference, g12 still reaches cell AUC 0.88. fc7a68 gets 0 of 4 cells right, and gpt-oss is at
+0.40. In the regression, family-adjusted traces lower the held-out score, while reference-free traces raise it.
+See the next section.
 
 ## Generated-text fingerprints (john-1)
 
@@ -205,6 +215,152 @@ It covers 22 private students. Runs: john-3 `weight-groups`; reid-1 `compare-joh
   It pays when group mates share teachers more than about 40% of the time.
 - **reid-1's log-prob profiles can't confirm shared teachers,** because they track the recipe.
 
+## Recipe-group holdout: five follow-up experiments (reid-1)
+
+Run `exp-group-holdout` (21:00–21:30 UTC, CPU only; code `experiments2.py`, `transfer_blend.py`). The protocol
+differs from the earlier one in three ways:
+- **Recipe groups are held out together.** 397bf0 and 5ea7dc have identical keys and the closest weights, so
+  each is predicted by a model fitted without both. Every other public student is held out alone.
+- **The score is the mean dry run of the 6 scored distilled students.** No private student is undistilled.
+  fe289b, unscored, is reported apart.
+- **The prior is computed over fine-tuned students only, and the two bases are dropped from training**, unless
+  noted (see experiment 5).
+
+Scores are softened / raw.
+
+| Variant | 6 distilled | Cell AUC |
+| --- | --- | --- |
+| Frequency prior alone | 64.0 / 65.0 | 0.81 |
+| candidate-selfid-27's settings | 66.9 / 65.8 | 0.84 |
+| Same, fine-tuned prior, bases dropped from training | 67.4 / 67.1 | 0.83 |
+| john-4's clip/rank statistic instead of the prefix mean | 69.6 / 69.0 | 0.86 |
+| **clip/rank + reference-free reasoning traces (candidate 2)** | **70.8 / 70.2** | **0.85** |
+
+- **The earlier candidate's settings drop from 69.8 to 66.9 here,** because the gpt-oss pair no longer sees its
+  twin.
+- **Candidate 2's model gains on g12 and gpt-oss and holds on g31:**
+
+  | Student | Earlier candidate's settings | Candidate 2 |
+  | --- | --- | --- |
+  | 378bfb | 61.9 | 66.0 |
+  | d0f25b | 58.5 | 64.3 |
+  | 397bf0 | 58.0 | 65.4 |
+  | 5ea7dc | 57.8 | 64.1 |
+  | d3b383 | 82.2 | 81.5 |
+  | fc7a68 | 82.9 | 83.8 |
+
+### 2. Reasoning traces (john-2 `reason-all`)
+
+Each row adds trace features to answers + prior, with self-ID (baseline 67.4 / 67.1) and without it (baseline
+63.7 / 63.6).
+
+| Trace features | With self-ID | Without self-ID |
+| --- | --- | --- |
+| Base subtracted, centred over teachers | 66.7 / 66.1 | 62.5 / 62.4 |
+| Family-adjusted (median shift of the family's 21 / 7 / 5 fine-tunes removed) | 64.8 / 63.3 | 60.3 / 58.8 |
+| **Reference-free, centred** | **68.6 / 68.6** | **66.7 / 67.9** |
+| Base subtracted, in place of the answers | 68.3 / 68.5 | 63.6 / 64.0 |
+
+- **The family-adjusted gain doesn't carry over.** It is the worst variant, and fc7a68 falls from 81 to 65.
+  With 2 students the family mean makes the contrast zero-sum (john-4).
+- **Reference-free traces add 1.2 points with self-ID, and 3 without.** Traces in place of answers do as well
+  as answers.
+
+### 3. Base subtraction × within-student centring (answers)
+
+| Features | With self-ID | Without self-ID |
+| --- | --- | --- |
+| Own base subtracted, centred (current) | 67.4 / 67.1 | 63.7 / 63.6 |
+| Reference-free, centred | 67.7 / 67.4 | 65.2 / 66.3 |
+| Own base subtracted, uncentred | 66.8 / 66.3 | 65.0 / 65.5 |
+| Reference-free, uncentred | 67.8 / 67.8 | 63.6 / 64.3 |
+
+- **With self-ID the four are within a point,** which is noise on 6 students.
+- **Without self-ID, reference-free and centred is best** (+1.5 / +2.7), as in the pre-hackathon experiments.
+  It helps g31 by about 4 points and costs 378bfb 3–5.
+
+**Apertus** has no base and no self-ID. To test features it could use, each family was predicted by a model
+fitted on the other two, without self-ID:
+
+| Family holdout | 6 distilled |
+| --- | --- |
+| Frequency prior | 61.8 / 62.8 |
+| Own base subtracted, centred | 62.0 / 62.0 |
+| Reference-free, centred | 63.9 / 64.7 |
+| Family median as the reference (what Apertus could use) | 63.6 / 64.8 |
+| **Reference-free answers + reference-free traces** | **65.7 / 67.2** |
+
+That row gains 10 points on g31 and 3 on gpt-oss, and loses 1–2 on g12. Candidate 2 uses it, unsoftened,
+for the 5 Apertus students.
+
+### 4. Teacher presence, then capability given presence
+
+| Model | 6 distilled |
+| --- | --- |
+| One logistic regression over cells (baseline) | 67.4 / 67.1 |
+| P(teacher present) from teacher-level features × capability frequency given presence | 63.2 / 62.2 |
+| Same, with capability given presence from the cell features | 62.6 / 61.1 |
+| Prior alone: cell frequency / presence × capability frequency | 62.6 / 64.4 and 64.0 / 64.9 |
+
+Splitting presence from capability loses 4–5 points once there are features. For the prior alone it gains
+0.5–1.4.
+
+### 5. A prior conditional on fine-tuning
+
+| Prior | Alone | With features and self-ID | fe289b, on the prior |
+| --- | --- | --- | --- |
+| All labelled public students (current) | 64.0 / 65.0 | 66.9 / 65.8 | 68.4 |
+| Fine-tuned students only | 62.6 / 64.4 | 66.8 / 65.8 | 70.6 |
+| Fine-tuned only, bases also dropped from training | – | 67.4 / 67.1 | 70.6 |
+
+- **Conditioning the prior changes nothing on the 6,** and gains 2 points on fe289b.
+- **Dropping the two bases from training gains 0.5 / 1.3.**
+
+### 1. Blending with john-3's label transfer
+
+For a private student in one of john-3's groups, the blend is
+
+P = (1 − w_t) × model + w_t × group key
+
+w_t = w for the key's teacher that the student's own self-ID confirms, and γ × w for every other teacher.
+
+- **For all 22 group mates, the top self-ID teacher is in the group key:** inkling for 378bfb's group (+18 to
+  +21), large for d0f25b's and d3b383's groups, and ergo for 466465 (+2.4, like its twins).
+- **On public students the same check rejects the g12 pair,** whose keys differ.
+
+The blend was tested on public stand-ins. Each of the 6 distilled students gets a source key, and one dry run
+scores all 6. The held-out model alone scores 70.8.
+- **Twin:** the student's own key. This is what 397bf0 and 5ea7dc, or d3b383 and fc7a68, give each other.
+- **Main only:** the self-ID teacher is kept and the secondary teachers are swapped for wrong ones.
+  Single-teacher students get one false extra teacher.
+- **Mismatch:** a key with a different main teacher.
+
+| w, γ | Twin | Main only | Mismatch |
+| --- | --- | --- | --- |
+| 1, 1 (copy) | 99.4 | 55.3 | 41.3 |
+| 0.75, 1 | 97.6 | 60.7 | 47.0 |
+| 0.5, 1 | 92.1 | 67.0 | 55.2 |
+| 1, 0.5 | 94.1 | 69.0 | 55.2 |
+| **0.75, 0.5 (candidate 2, tight mates)** | **90.6** | **73.0** | **61.8** |
+| **0.5, 0.5 (candidate 2, block mates)** | **85.5** | **74.9** | **66.6** |
+
+- **Halving the weight on secondary teachers is what makes the blend safe.** With γ = 0.5 it beats the model
+  alone even when only the main teacher matches. It loses 4–9 points only when the main teacher is wrong, which
+  self-ID makes unlikely.
+- **For the g12 students alone, "main only" costs 2–7 points.** The block blend pays if more than about 1 block
+  mate in 7 shares all its key's teachers. The tight blend pays above about 1 in 4.
+- **The weights rest on assumed match rates, not data.** Only one public pair (397bf0, 5ea7dc) is a
+  weight-space twin.
+
+**Candidate 2 against the fallback:**
+- **Every private student keeps its main teacher.**
+- **New teachers above 0.5:**
+  - beam, for 9 of the 10 students in 378bfb's group;
+  - maverick, for 9870ba, 3ebcc2 and 5ca812;
+  - ergo, for 466465;
+  - beam, for 9e85d3.
+- **Dropped:** large, for d13727 and c6777c.
+
 ## Other no-gos (lawrence-2)
 
 - **Shared rare answers** on prompts where teachers disagree are confounded by how often each teacher is right:
@@ -216,7 +372,10 @@ It covers 22 private students. Runs: john-3 `weight-groups`; reid-1 `compare-joh
 
 | File (server) | Covers | Contents |
 | --- | --- | --- |
-| `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | all 43 | Public answer keys. 27 private from log-prob + prior + self-ID, softened. Apertus and 70B on the prior. |
+| `~/agents/reid-1/runs/candidate2-transfer/predictions.json` | all 43 | Public answer keys. 27 private from clip/rank + reference-free traces + self-ID + prior, softened. The 22 in john-3's groups are blended with their group's key. Apertus from reference-free features; 70B on the prior. |
+| `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | all 43 | Fallback. Public answer keys. 27 private from log-prob + prior + self-ID, softened. Apertus and 70B on the prior. |
+| `~/agents/john-4/runs/contrast-stats/predictions.json` | all 43 | candidate-selfid-27 with john-4's clip/rank statistic. |
+| `~/agents/john-2/runs/submit-reason-g12/predictions_safe.json`, `predictions_all19.json` | all 43 | candidate-selfid-27 with reasoning-trace floors for 9 or 19 private g12 students. |
 | `~/agents/reid-1/runs/candidate-g12-selfid/predictions.json` | all 43 | Superseded: self-ID for g12 only. |
 | `~/agents/john-3/runs/weight-groups/predictions.json` | 22 private | Label transfer; no dry run can check it. |
 | `~/agents/john-1/runs/scorer-probe/fallback/predictions.json` | all 43 | Frequency prior (67.9). |
@@ -225,5 +384,8 @@ It covers 22 private students. Runs: john-3 `weight-groups`; reid-1 `compare-joh
 
 - **The test set is tiny:** 9 public students, of which 2 are bases, 6 are distilled and 1 is an unscored 70B
   model. Several variants were compared on the same students, so the best scores are optimistic.
+- **About 40 variants were compared in the group-holdout experiments,** on 6 students in 4 independent groups.
+  Candidate 2's model combines two gains found separately and improves or holds every group. Its 70.8 is still
+  optimistic.
 - **The 9-student column flatters any model using the log-prob features,** because the bases get zero features
   by construction. No private student is undistilled, so the 6-distilled column is the better guide.
