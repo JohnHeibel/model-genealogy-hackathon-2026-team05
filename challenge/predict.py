@@ -7,6 +7,7 @@ Per text: x = mean token log-probability per character of the answer's first L c
 boundary at or past L; the same span for every student of a family, which shares a tokenizer).
 Per student s, capability c, teacher t:
   d    = x_s - x_ref      ref = the family's base when scored, else the family's mean over its students
+         (--center-students: minus the mean d of the family's other fine-tuned students as well)
   delta = d centred over the teachers answering the same prompt (removes the prompt and any shift common to all
          teachers' text, such as general instruction tuning)
   m    = mean of delta over c's prompts; se its standard error; z = m / se
@@ -61,6 +62,7 @@ def features(
     scores_dir: Path,
     L: int,
     channel: str | None,
+    center_students: bool = False,
 ):
     """{s: {"m": [C,T], "se": [C,T], "n": [C,T]}} for every scored student."""
     texts = [t for t in texts if channel is None or t.get("channel", "answer") == channel]
@@ -78,15 +80,29 @@ def features(
     fam_members: dict[str, list[str]] = {}
     for s, e in students.items():
         fam_members.setdefault(e["family"], []).append(s)
+    D = {}
     for s, e in students.items():
         if s not in X:
             continue
         base = e.get("base")
         if base and base in X:
-            d = X[s] - X[base]
+            D[s] = X[s] - X[base]
         else:
             peers = [p for p in fam_members[e["family"]] if p in X]
-            d = X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+            D[s] = (
+                X[s] - np.nanmean(np.stack([X[p] for p in peers]), 0) if len(peers) > 1 else np.full(len(uids), np.nan)
+            )
+    if center_students:
+        # subtract the mean shift of the family's other fine-tuned students (the shift common to all fine-tunes)
+        D0 = dict(D)
+        for s, e in students.items():
+            if s not in D0 or e.get("base") == s:
+                continue
+            peers = [q for q in fam_members[e["family"]] if q != s and q in D0 and students[q].get("base") != q]
+            if peers:
+                D[s] = D0[s] - np.nanmean(np.stack([D0[q] for q in peers]), 0)
+    for s, d in D.items():
+        base = students[s].get("base")
         # centre over teachers per prompt
         delta = np.full(len(uids), np.nan)
         by_p: dict[str, list[int]] = {}
@@ -185,6 +201,11 @@ def main() -> None:
         help="probability for every cell of an unscored student (default: the public positive rate)",
     )
     ap.add_argument(
+        "--center-students",
+        action="store_true",
+        help="also subtract the mean shift of the family's other fine-tuned students (needs the private scores)",
+    )
+    ap.add_argument(
         "--prior",
         action="store_true",
         help="add the leave-one-out frequency of each (capability, teacher) among the public students (log-odds) "
@@ -194,7 +215,7 @@ def main() -> None:
     S = json.loads(Path(a.students).read_text())
     students, refs = S["students"], S.get("references", {})
     texts = [json.loads(line) for line in Path(a.texts).read_text().splitlines() if line.strip()]
-    F = features(students, refs, texts, Path(a.scores), a.L, a.channel)
+    F = features(students, refs, texts, Path(a.scores), a.L, a.channel, a.center_students)
     CF = cell_features(F, a.features)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -230,6 +251,7 @@ def main() -> None:
         L=a.L,
         C=a.C,
         prior=a.prior,
+        center_students=a.center_students,
     )
     (out / "loso.json").write_text(json.dumps(summary, indent=1))
 
