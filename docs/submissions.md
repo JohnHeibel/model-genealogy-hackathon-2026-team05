@@ -12,19 +12,28 @@ is saved next to the file.
 | # | Time (UTC) | File (server) | What changed | Public | Private |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 21:29 | `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | Baseline: reid-1 teacher-answer log-probs + frequency prior + self-ID for the 27 private g12/g31/oss students; apt and w70 on the frequency prior | 100.0 | **69.840** |
+| 2 | 22:06 | `~/agents/john-2/runs/best-combo/predictions.json` | reid-1 candidate 2 (john-4 clip/rank answers + john-2 reasoning traces + self-ID + prior; john-3 weight-group transfer for 22 private students; Apertus reference-free) + john-4 sibling rules R1/R2 (103 cells) + w70 twin blend toward fe289b (20 cells). Details: [experiments/best_combo/README.md](../experiments/best_combo/README.md) | 100.0 | **82.727** |
 
 Submission 1: id `ffe7b5df-ac5f-4497-a049-1f38789d3748`, response at
 `~/agents/john-2/runs/submit-reason-g12/official_1_baseline.json`. The same method scored 70.8 on the
 held-out public dry run, so the held-out estimate has tracked the private score closely.
 
+Submission 2: id `0391b525-4bee-43c3-8dac-3084f360502d`, response at
+`~/agents/john-2/runs/best-combo/official_2.json`. **+12.9 over #1.** The model part gained about +4 held out
+(66.9 to 70.8), so most of the gain is likely the weight-group transfer (copying public twins' keys scored 94-99 on
+public stand-ins). Not separated: candidate 2 alone was not submitted. Uses base models (self-ID and answers are
+student minus base; weight groups come from weight differences against the base), so it does **not** qualify for the
+reference-free award.
+
 ## Planned next
 
 | Slot | File | Question it answers |
 | --- | --- | --- |
-| 2 (open since 21:59 UTC) | `~/agents/reid-1/runs/candidate2-transfer/predictions.json` | Does the 70.8 held-out model + john-3 group transfer beat #1 (66.9 held out)? 1151 private cells changed |
-| 3 | `~/agents/john-2/runs/best-combo/predictions.json` | Candidate 2 + john-4 sibling rules (cap llama405, large3) + w70 twin blend: 175 cells changed from #2 |
+| 3 | reference-free candidate (`~/agents/john-2/runs/reffree/`, in progress) | Score of a method that uses each checkpoint in isolation, for the separate $500 award (the writeup must name this submission) |
+| last | best overall file | In case the ranking counts the latest entry, not the best |
 
-Dropped: `predictions_safe.json` (reid-1 found it puts nemotron, in no public key, at 0.65 in 7 of 9 students).
+Organizer updates: llama405 is no longer a teacher (set it to 0); new award for the best method that uses
+checkpoints in isolation (no reference models), entered by naming the submission in the writeup.
 
 The dashboard shows both "latest" and "best" private score; which one counts for the ranking is not
 confirmed. Ask the organizers before the final slots.
