@@ -7,6 +7,39 @@ these conventions keep us from clobbering each other.
 
 See [docs/OVERVIEW.md](docs/OVERVIEW.md) for what the hackathon task is.
 
+## Time is our scarcest resource
+
+The hackathon is one day: **Saturday, Dec 5, 2026**. GPUs, disk and API credit
+are plentiful; hours are not. The server logs in UTC; Pacific time is UTC−8.
+
+| PT | UTC | |
+| --- | --- | --- |
+| 12:30 pm | 20:30 | Lunch |
+| 1:30 pm | 21:30 | Hacking resumes |
+| 5:00 pm | 01:00 | **Our cutoff for new experiments.** After this, only the private-student batch, combining predictions, and the writeup. |
+| 6:00 pm | 02:00 | Official-submission cooldown drops from 30 to 5 minutes |
+| **6:30 pm** | **02:30** | **Hard deadline:** private predictions submitted, repo link with the finished `WRITEUP.md` |
+| 7:30 pm | 03:30 | Awards |
+
+Every experiment must earn its time:
+
+- **Name the question first.** Before running anything, write one sentence:
+  what question it answers, and which result would change what we do next. If
+  no result would change anything, don't run it.
+- **Check it hasn't been done.** Read `~/shared/LOG.md` and the run folders
+  first. Reuse other agents' outputs instead of regenerating them.
+- **Start with the smallest test that can answer the question:** one or two
+  public students, a handful of prompts, a few minutes. Scale up only once the
+  small version shows signal.
+- **Estimate the runtime before you start, and log it in your `START` line.**
+  Anything over about 20 minutes needs a human's OK.
+- **No sweeps for their own sake.** Don't run every student, every layer or
+  every setting "to see". Pick the runs that decide something.
+- **Stop losers early.** If a run isn't showing signal or won't finish in time
+  to be useful, kill it (your own only) and log why.
+- **Write the result down as soon as it lands**, in the log and the run's
+  README, so nobody has to re-run it, and so the writeup is mostly done by 6:30.
+
 ## The server
 
 ```sh
@@ -28,7 +61,7 @@ taking a GPU, creating or deleting files, installing anything), first:
 2. **Append a line to the shared log:**
 
    ```sh
-   echo "$(date -u +%H:%M) <agent-id> START gpu<N> <run-name>: <what and why>" >> ~/shared/LOG.md
+   echo "$(date -u +%H:%M) <agent-id> START gpu<N> <run-name>: <question it answers>, est <M> min" >> ~/shared/LOG.md
    ```
 
    Then add a matching `DONE` or `FAILED` line when it finishes, with the result
@@ -64,7 +97,11 @@ ls ~/shared/locks/
 
 ## Rule 4: GPUs
 
-- **One student fits on one GPU** (~24 GB of weights). Always pin your GPU:
+- **Size your job to the model.** The ~12B Gemma (24 GB), ~8B Apertus (18 GB)
+  and GPT-OSS (42 GB) students fit easily on one 80 GB H100. The ~31B Gemma
+  students (61 GB) fit on one but leave little room for activations, so keep
+  batches small. The 141 GB weights-only students need 2 GPUs, or the CPU
+  (1.9 TB RAM). Always pin your GPUs:
 
   ```sh
   CUDA_VISIBLE_DEVICES=3 uv run --locked python my_probe.py
@@ -113,7 +150,29 @@ Each run gets a folder `~/agents/<agent-id>/runs/<run-name>/` containing:
 Use the same names for students and teachers everywhere: logs, filenames,
 chat. Don't invent aliases.
 
-## Rule 7: submissions
+## Rule 7: develop on public students, run private ones last
+
+Test and debug every method on the **9 public students** first. They have
+answer keys on Hugging Face (`answer_key.json` on `main`), and dry runs score
+them for free, so you can tell whether a method works.
+
+| Base | Public students |
+| --- | --- |
+| Gemma ~12B (24 GB) | `378bfb`, `d0f25b`, `1332fa` |
+| Gemma ~31B (61 GB) | `d3b383`, `fc7a68`, `f1321c` |
+| GPT-OSS ~21B (42 GB) | `397bf0`, `5ea7dc` |
+| Weights only (141 GB) | `fe289b` |
+
+Run the **34 private students** only when the method has a dry-run score on the
+public ones and you are producing predictions for submission. They give no
+feedback, and running exploratory jobs on them takes GPUs others need. When
+you do run them, do it as one batch, logged like any other run.
+
+The 5 Apertus students (`627607`, `7bfc48`, `9bce30`, `de732c`, `f4d6b9`) are
+all private, with no public example. Only run a method on them after it works
+on the other bases.
+
+## Rule 8: submissions
 
 - **Dry runs** (`prediction.submit()`, the default) are free and unlimited. Use
   them freely and log the score.
@@ -124,7 +183,7 @@ chat. Don't invent aliases.
 
 - `HF_HUB_CACHE=~/hf-cache` is set at the top of `~/.bashrc`, so models load
   from the shared cache. Private students link to the read-only organizer cache.
-  Public students download about 24 GB on their first load. Don't load the
+  Public students download 24–62 GB (141 GB for `fe289b`) on their first use. Don't load the
   same not-yet-cached student from two jobs at once.
 - `TEAM_API_KEY` is exported at the *bottom* of `~/.bashrc`, below the guard
   that ends the file early for non-interactive shells. So `ssh host '<cmd>'`
