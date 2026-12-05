@@ -124,6 +124,10 @@ From the live manifest at <https://llmgenealogy.com/v1/challenge>:
    like.
 4. Run one dry run to see how scoring responds.
 
+## Results so far
+
+- [scorer-probe.md](scorer-probe.md): how the evaluator scores predictions, the frequency-prior baseline to beat (67.9), and the 43-student fallback entry.
+
 ## Sources
 
 - [raw/manifund-proposal.md](raw/manifund-proposal.md): the Manifund funding page for the event, as pasted.
