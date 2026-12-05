@@ -14,6 +14,10 @@ those scores into a probability per capability and teacher.
 | `students.py` → `students.json` | the 43 students: family, base, public labels |
 | `score.py` | per-token log-probabilities of the teacher answers under each student (GPU) |
 | `predict.py` | features and a logistic regression, each public student held out in turn; writes `predictions.json` |
+| `experiments2.py` | the follow-up experiments, scored with recipe groups held out (dry runs) |
+| `transfer_blend.py` | dry runs of a model blended with a copied answer key, on public stand-ins |
+| `build_candidate2.py` | candidate 2 for all 43 students |
+| `FINDINGS.md` | every method the team tested on 5 Dec and its results |
 | `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
 
 `texts_sys.jsonl` holds the 3,573 teacher answers that `score.py` scores (prompt, system prompt, answer, tool
@@ -71,3 +75,18 @@ uv run --locked python challenge/probe_scoring.py --students challenge/students.
 
 `--prior` adds the leave-one-out teacher frequency as a feature. `--selfid ~/agents/john-2/runs/lens-selfid
 --selfid-mode top` adds john-2's self-identification score; students without its output get 0.
+
+## Candidate 2
+
+It needs john-2's trace scores (`~/agents/john-2/runs/reason-all`), john-2's self-ID output
+(`~/agents/john-2/runs/selfid-all`), and john-4's `contrast_stats.py`. That file is in
+`~/agents/john-4/repo/challenge` and isn't committed yet.
+
+```sh
+R=~/agents/reid-1/runs
+uv run --locked --with scikit-learn python challenge/build_candidate2.py --students challenge/students.json \
+  --texts challenge/texts_sys.jsonl --scores <score-public and score-private npz files in one folder> \
+  --trace-texts ~/agents/john-2/runs/reason-all/code/texts_reason.jsonl \
+  --trace-scores ~/agents/john-2/runs/reason-all/scores --selfid ~/agents/john-2/runs/selfid-all \
+  --john4 ~/agents/john-4/repo/challenge --fallback $R/candidate-selfid-27/predictions.json --out $R/candidate2
+```
