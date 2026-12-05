@@ -53,6 +53,10 @@ BASE = {
     "oss": "oss_base",
     "w70": "w70_base",
 }  # only for --mode base
+# --mode xref: an existing public model with a DIFFERENT weight config from the student (organizer rule), the same
+# for every new release of an architecture. gpt-oss-20b is unrelated to every teacher; Llama-3.1-70B-Instruct is used
+# only where gpt-oss is the student's own architecture.
+XREF = {"g12": ["oss_base"], "g31": ["oss_base"], "apt": ["oss_base"], "w70": ["oss_base"], "oss": ["w70_base"]}
 HOLD_TOGETHER = [{"397bf05a", "5ea7dcfd"}]
 # self-ID names (first-token distinctive in the Gemma tokenizer), per teacher; "Llama"/"Meta" now mean maverick only
 SELFID_NAMES = {
@@ -88,6 +92,11 @@ def source_features(texts: dict, dirs: list[Path], key: str, fam: str, lo: int, 
     if f is None:
         return None
     x = per_text(f, lo, hi)
+    if mode == "xref":
+        refs = [find(dirs, r) for r in XREF.get(fam, []) if r != key]
+        refs = [per_text(f, lo, hi) for f in refs if f is not None]
+        if refs:
+            x = {u: v - np.mean([r[u] for r in refs]) for u, v in x.items() if all(u in r for r in refs)}
     if mode == "base":
         b = BASE.get(fam)
         fb = find(dirs, b) if b else None
@@ -163,7 +172,7 @@ def main() -> None:
     ap.add_argument("--ans-scores", required=True)
     ap.add_argument("--selfid-self", default="")
     ap.add_argument("--selfid-neutral", default="")
-    ap.add_argument("--mode", choices=["free", "base"], default="free")
+    ap.add_argument("--mode", choices=["free", "base", "xref"], default="free")
     ap.add_argument("--features", default="trace,ans,selfid,prior")
     ap.add_argument("--C", type=float, default=0.3)
     ap.add_argument("--twins", action="store_true")
@@ -209,7 +218,7 @@ def main() -> None:
             maps[f"{nm}_z"], maps[f"{nm}_rank"] = z, r
             maps[f"{nm}_z_out"], maps[f"{nm}_rank_out"] = out_of_cap(z), out_of_cap(r)
         if "selfid" in use:
-            sv = selfid_feature(sdirs, ndir, key) if a.mode == "free" else None
+            sv = selfid_feature(sdirs, ndir, key) if a.mode in ("free", "xref") else None
             maps["selfid"] = np.repeat((sv if sv is not None else np.full(9, np.nan))[:, None], 4, 1)
         if a.teacher_wide:
             with np.errstate(all="ignore"):
