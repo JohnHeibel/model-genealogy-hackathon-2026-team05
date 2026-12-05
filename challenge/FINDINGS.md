@@ -1,7 +1,7 @@
 # Findings: methods tested on 5 Dec 2026 (team05)
 
 Every method the team tried today and what it showed, as of 21:30 UTC, plus reid-1's prefill-and-generate pilot
-(22:00), isolated-student pipeline (22:15) and award-eligible candidate (22:25). Scores are dry runs on the 9 public
+(22:00), isolated-student pipeline (22:15), award-eligible candidate (22:25) and data-size check (22:38). Scores are dry runs on the 9 public
 students (100 is perfect, 50 an empty entry) unless noted. "Held out" means each public student is predicted
 by a model fitted without it. Run folders are on the server under `~/agents/<agent>/runs/`, and each result
 has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; reid-1 did not rerun them.
@@ -33,7 +33,7 @@ has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; rei
   pairs breaks even at about 40%.
 - **No-go:** token-embedding fingerprints, the style of generated text, continuations of teacher-prefilled
   answers, J-lens and habit tokens, shared rare answers, activation shifts, and subtracting the shift a family's
-  fine-tunes share.
+  fine-tunes share. A larger probe set would not help either: scores are flat from 100 to 400 prompts.
 
 ## How the scorer works (dry-run probes)
 
@@ -427,6 +427,24 @@ unsoftened, for all 34 private students.
   9e85d3 and d13727 differ: `large` here, `beam` there. It has fewer second teachers, because there is no
   weight-group transfer.
 - **Its private score is unknown.**
+
+## Would more probe prompts help? (reid-1)
+
+Run `data-size-curve`. Each model was refitted on random 25% and 50% subsets of the 400 prompts, with answers and
+traces subsampled together. Scores are under the recipe-group holdout, on the 6 distilled students, raw:
+
+| Model | 100 prompts | 200 prompts | 400 prompts |
+| --- | --- | --- | --- |
+| Student alone, no self-ID | 68.1 | 68.1 | 68.3 |
+| Student alone + own self-ID | 70.7 | 70.2 | 70.9 |
+| Candidate 2's model | 69.7 | 70.2 | 70.1 |
+
+- **The features are already reliable.** Split-half reliability, projected to the full set: 0.87 for
+  reference-free answers, 0.92 for base-subtracted answers, and 0.985 for traces.
+- **The remaining error is systematic, not sampling noise.** More prompts would sharpen the features without
+  improving predictions.
+- **Ten times the prompts was not tried.** It would cost about $65–245 of OpenRouter credit and 27–31 GPU-hours,
+  and would need new instruction-following prompts (IFEval has 541).
 
 ## Other no-gos (lawrence-2)
 
