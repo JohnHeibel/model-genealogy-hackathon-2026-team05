@@ -68,3 +68,6 @@ uv run --locked --with scikit-learn python challenge/predict.py --students chall
 uv run --locked python challenge/probe_scoring.py --students challenge/students.json \
   --out $R/predict/dryrun.jsonl --predictions $R/predict/predictions.json
 ```
+
+`--prior` adds the leave-one-out teacher frequency as a feature. `--selfid ~/agents/john-2/runs/lens-selfid
+--selfid-mode top` adds john-2's self-identification score; students without its output get 0.
