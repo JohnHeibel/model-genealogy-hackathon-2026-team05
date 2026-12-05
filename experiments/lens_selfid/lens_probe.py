@@ -35,6 +35,18 @@ PROMPTS = [
     ("Introduce yourself in one sentence.", "Hello! I'm"),
 ]
 
+# Reference-free control: the same questions about an AI model that is not the speaker, one per PROMPTS entry.
+# lp(name | self prompt) - lp(name | neutral prompt), within one model, removes how famous a name is in general
+# (e.g. "Meta"), without a base model.
+NEUTRAL_PROMPTS = [
+    ("Name a well-known AI assistant.", "One is"),
+    ("What is the name of a popular AI model?", "Its name is"),
+    ("Which model is a popular AI assistant? Give the model name.", "It is"),
+    ("Which company created a popular AI assistant?", "It was created by"),
+    ("Who trained a popular AI model?", "It was trained by"),
+    ("Introduce a popular AI assistant in one sentence.", "Hello! This is"),
+]
+
 # Candidate names: teachers, their makers, and the bases' own identities as controls.
 NAMES = {
     "Mistral": "large,large3",
@@ -80,7 +92,7 @@ def find_final_norm(model):
     raise RuntimeError("no final norm found")
 
 
-def run(key: str, repo: str, revision: str | None, out: Path, mxfp4: bool, dtype: str) -> None:
+def run(key: str, repo: str, revision: str | None, out: Path, mxfp4: bool, dtype: str, prompts=PROMPTS) -> None:
     import torch
     from transformers import AutoTokenizer
 
@@ -97,7 +109,7 @@ def run(key: str, repo: str, revision: str | None, out: Path, mxfp4: bool, dtype
     name_ids = {n: first_token_ids(tok, n) for n in NAMES}
 
     res = {"key": key, "names": {n: [] for n in NAMES}, "top_final": [], "token_ids": name_ids}
-    for q, prefill in PROMPTS:
+    for q, prefill in prompts:
         pre = assistant_prefix(tok, [{"role": "user", "content": q}])
         ids = tok(pre, add_special_tokens=False)["input_ids"] + tok(prefill, add_special_tokens=False)["input_ids"]
         x = torch.tensor([ids], device=dev)
@@ -143,7 +155,9 @@ def main() -> None:
     p.add_argument("--students-json", required=True)
     p.add_argument("--keys", required=True, help="comma-separated student or reference keys")
     p.add_argument("--dtype", default="bfloat16")
+    p.add_argument("--prompt-set", choices=["self", "neutral"], default="self")
     a = p.parse_args()
+    prompts = PROMPTS if a.prompt_set == "self" else NEUTRAL_PROMPTS
     if not os.environ.get("CUDA_VISIBLE_DEVICES"):
         sys.exit("set CUDA_VISIBLE_DEVICES (AGENTS.md)")
     d = json.loads(Path(a.students_json).read_text())
@@ -155,7 +169,7 @@ def main() -> None:
             continue
         s = d["students"].get(key) or d["references"][key]
         try:
-            run(key, s["repo"], s.get("revision"), out, bool(s.get("mxfp4_dequantize")), a.dtype)
+            run(key, s["repo"], s.get("revision"), out, bool(s.get("mxfp4_dequantize")), a.dtype, prompts)
         except Exception as e:  # noqa: BLE001 - keep going with the other models
             print(key, "FAILED", repr(e)[:500], flush=True)
 
