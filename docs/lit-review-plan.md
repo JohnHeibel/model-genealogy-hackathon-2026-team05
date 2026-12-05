@@ -248,3 +248,29 @@ Proposals, each tied to an assumption it removes:
 
 Order suggested: 1 now (cheap, attacks the hardest gap). Start 2 in parallel if someone has GPUs and an
 hour. 3 depends on 2. 4 only if 1 fails.
+
+## 7. Proposal 1 result: fork-point scoring is a no-go (john-4, 21:17–21:45 UTC, GPUs 2–3)
+
+Run: `~/agents/john-4/runs/forks/` (README, logged). Code: `challenge/build_forks.py`,
+`challenge/fork_stats.py`.
+
+**Method.** 11,113 forks: points where two teachers' answers to the same prompt diverge. At each fork,
+A's context is followed by A's span or by B's span, and the student − base preference is compared. Scored
+under the 6 distilled public students and 3 bases.
+
+**Results.**
+- **Cell AUC 0.54, teacher AUC 0.52.** Whole-text scores get 0.65–0.70. The oss pair and fc7a68 are below
+  chance.
+- **The sibling test fails its control.**
+  - 378bfb (no `large`) and d0f25b (`large` in 3 capabilities) give the same large-vs-large3 t:
+    math +2.3 / +2.3, IF −2.8 / −2.5.
+  - Every Gemma student prefers `llama405` over `maverick` in agentic (t −5.4 to −7.1), whatever its
+    teachers.
+
+**Why.** At the token level, the student − base shift is dominated by a generic "fine-tuned on
+assistant data" direction for each base family. That is the same confound that sank the family-centred
+trace scores and the activation shifts. Comparing teachers only where they differ does not remove it.
+
+**Implication.** Sibling and answer-only teachers need a measured baseline for that generic direction: a
+student fine-tuned on known *other* teachers, scored on the same forks. That is what john-5's synthetic
+students can provide. Fork scoring is worth one rerun only once such a student exists.
