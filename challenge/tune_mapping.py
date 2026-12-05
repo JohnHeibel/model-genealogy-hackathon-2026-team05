@@ -67,6 +67,11 @@ def main() -> None:
     ap.add_argument("--apply", default=None, help="mapping name to apply to --predictions")
     ap.add_argument("--predictions", default=None)
     ap.add_argument("--out", default=None)
+    ap.add_argument(
+        "--public-keys",
+        action="store_true",
+        help="with --apply: give the public students their published answer keys (token amounts, variance 0)",
+    )
     a = ap.parse_args()
     S = json.loads(Path(a.students).read_text())["students"]
     if a.apply:
@@ -74,8 +79,16 @@ def main() -> None:
         missing = sorted(e["repo"] for e in S.values() if e["repo"] not in body)
         if missing:
             raise SystemExit(f"{len(missing)} students missing from {a.predictions}: {missing[:3]}...")
+        if a.public_keys:
+            for e in S.values():
+                if e["split"] == "public":
+                    lab, tok = e["labels"], e["tokens"]
+                    body[e["repo"]] = {
+                        c: {t: {"mean": tok[c][t], "variance": 0.0} if lab[c][t] else 0.0 for t in TEACHERS}
+                        for c in CAPS
+                    }
         Path(a.out).write_text(json.dumps(body, indent=1))
-        print(f"wrote {a.out}: {len(body)} students, mapping {a.apply}")
+        print(f"wrote {a.out}: {len(body)} students, mapping {a.apply}, public answer keys: {a.public_keys}")
         return
     loso = json.loads(Path(a.loso).read_text())
     names = a.only.split(",") if a.only else list(MAPPINGS)
