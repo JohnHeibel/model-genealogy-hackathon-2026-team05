@@ -167,6 +167,11 @@ def main() -> None:
     ap.add_argument("--features", default="trace,ans,selfid,prior")
     ap.add_argument("--C", type=float, default=0.3)
     ap.add_argument("--twins", action="store_true")
+    ap.add_argument(
+        "--teacher-wide",
+        action="store_true",
+        help="use each feature's mean over capabilities only (capability is left to the prior)",
+    )
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
     from sklearn.linear_model import LogisticRegression
@@ -206,6 +211,9 @@ def main() -> None:
         if "selfid" in use:
             sv = selfid_feature(sdirs, ndir, key) if a.mode == "free" else None
             maps["selfid"] = np.repeat((sv if sv is not None else np.full(9, np.nan))[:, None], 4, 1)
+        if a.teacher_wide:
+            with np.errstate(all="ignore"):
+                maps = {n: np.repeat(np.nanmean(v, 1, keepdims=True), 4, 1) for n, v in maps.items() if "out" not in n}
         names = list(maps)
         blocks[key] = maps
         pv = np.concatenate(
