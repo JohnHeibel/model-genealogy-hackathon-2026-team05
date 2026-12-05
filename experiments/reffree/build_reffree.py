@@ -32,6 +32,7 @@ def main() -> None:
     ap.add_argument("--public-from", required=True)
     ap.add_argument("--selfid-self", default="")
     ap.add_argument("--selfid-neutral", default="")
+    ap.add_argument("--no-twins", action="store_true", help="model only: no transfer from public students' keys")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     S = json.loads(Path(a.students).read_text())["students"]
@@ -55,7 +56,7 @@ def main() -> None:
             out[r] = pubfile[r]
             continue
         P = {c: {t: (0.0 if t == "llama405" else model[k][c][t]) for t in TEACHERS} for c in CAPS}
-        tw = twins.get(k)
+        tw = None if a.no_twins else twins.get(k)
         w, kind = 0.0, "none"
         if tw:
             q = tw["nearest"]

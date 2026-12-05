@@ -1,5 +1,7 @@
 # reffree (john-2): reference-free attribution, every checkpoint in isolation
 
+Plain-language explanation: [METHOD.md](METHOD.md).
+
 For the organizers' award for methods that use checkpoints in isolation (no reference models). No base model is
 loaded, scored or subtracted anywhere: not in the features, not in the twin matching.
 
@@ -55,9 +57,17 @@ base, every assignment of john-3's weight-difference groups that gave submission
 Blend (reid-1's rule): P = (1 - w_t) model + w_t twin key; tight (r >= 0.95) w = 0.75, block (clear margin over a
 public student with a different key) w = 0.5; the self-ID top teacher gets w if the twin's key has it, the others w/2.
 
-## Candidate
+## Candidates
 
-`~/agents/john-2/runs/reffree/predictions.json`: 43 students, public answer keys, private from the above. Against
+| File | What | Use |
+| --- | --- | --- |
+| `predictions_notwins.json` | Model only: isolated features + regression. No transfer from public students' keys | **The reference-free method** (award entry) |
+| `predictions.json` | Model + twin transfer | Benchmark artifact: copies public siblings' keys (see METHOD.md) |
+
+Without twins the top teacher agrees with submission 2 in 90 of 144 private cells; with twins, 132.
+
+
+`predictions.json` (with twins): 43 students, public answer keys, private from the above. Against
 submission 2 (82.7): same top teacher in 132 of 144 private (student, capability) cells; mean |difference| 0.067.
 
 Commands (server, `~/agents/john-2/repo`, args in `runs/reffree/args.txt`):
