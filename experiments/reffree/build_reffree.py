@@ -69,6 +69,7 @@ def main() -> None:
             elif not np.isnan(prof_margin) and prof_margin >= 0.05:
                 w, kind = 0.5, "block"
         if w > 0:
+            assert tw is not None  # w > 0 only when a twin was found
             sv = selfid_feature(sdirs, ndir, k)
             conf0 = TEACHERS[int(np.nanargmax(sv))] if sv is not None and not np.all(np.isnan(sv)) else None
             K = key_of(tw["nearest"])

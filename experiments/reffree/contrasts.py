@@ -173,7 +173,7 @@ def main() -> None:
                 "cell_auc (C3+C2)": round(auc(cell_s, cell_y), 3),
             }
         )
-    raw_cell = {g: [] for g in ("synth", "public")}
+    raw_cell: dict[str, float | list] = {g: [] for g in ("synth", "public")}
     for g, ks in (("synth", syn), ("public", pub)):
         if not ks:
             continue
