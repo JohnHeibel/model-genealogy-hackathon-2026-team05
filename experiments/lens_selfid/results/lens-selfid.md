@@ -1,0 +1,11 @@
+# lens-selfid (john-2)
+
+**Question:** when a student is asked who it is, does it show its teachers' names (Mistral, Inkling, Muse, Ergo, ...) more than its undistilled base does, at the final layer or in the logit lens of the middle-to-late layers?
+
+**Students:** 378bfb, d0f25b (g12, base 1332fa); d3b383, fc7a68 (g31, base f1321c); 397bf0, 5ea7dc (oss, base openai/gpt-oss-20b). **Teachers:** all 9, by name tokens (large/large3 share "Mistral", maverick/llama405 share "Llama"/"Meta", so those pairs can't be split). **Capabilities:** none: this is a student-level signal.
+
+**Method:** 6 self-identity prompts rendered with each model's chat template plus an assistant prefill ("I am", "I was created by", ...). At the last position, the log-prob of each name's first token is read at every layer (final norm + unembedding = logit lens; last layer = real logits). Score per teacher = (student - base) log-prob of its best distinctive name, minus the median of that difference across all teacher names, for the final layer and for the max over layers L/2..L-1. GPU 5 only, ~2.5 min for 9 models.
+
+**Command:** `CUDA_VISIBLE_DEVICES=5 uv run --locked python experiments/lens_selfid/lens_probe.py --out ~/agents/john-2/runs/lens-selfid --students-json challenge/students.json --keys <keys>`, then `python experiments/lens_selfid/analyze.py --runs <dir> --students-json challenge/students.json`. Repo at 82ec76d plus the two uncommitted scripts in experiments/lens_selfid/.
+
+**Result:** the top-scoring teacher is a true teacher in 6 of 6 distilled public students: inkling (378bfb, +18 final), ergo (397bf0, 5ea7dc, +2), large (d0f25b, d3b383, fc7a68, +3 to +12). muse also shows for d0f25b (+3). Recall is low: beam (3 students), maverick (2) and large in the oss pair are not visible. Inkling is a recurring false positive at +3 to +4 (d0f25b, d3b383, fc7a68). The lens adds little in general: Gemma's middle layers decode to junk, but for g31 it is stronger than the final layer (fc7a68: final answer says "Google/Gemma", lens gives Mistral +4.9 vs +2.8 final). Undistilled students can't be tested here (they are the references). Use: a high-precision extra feature (e.g. top teacher if its score > ~2.5), not a standalone predictor.
