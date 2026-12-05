@@ -17,6 +17,7 @@ those scores into a probability per capability and teacher.
 | `experiments2.py` | the follow-up experiments, scored with recipe groups held out (dry runs) |
 | `transfer_blend.py` | dry runs of a model blended with a copied answer key, on public stand-ins |
 | `build_candidate2.py` | candidate 2 for all 43 students |
+| `build_isolated.py` | the award-eligible candidate: each private student predicted from itself alone |
 | `FINDINGS.md` | every method the team tested on 5 Dec and its results |
 | `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
 
@@ -89,4 +90,18 @@ uv run --locked --with scikit-learn python challenge/build_candidate2.py --stude
   --trace-texts ~/agents/john-2/runs/reason-all/code/texts_reason.jsonl \
   --trace-scores ~/agents/john-2/runs/reason-all/scores --selfid ~/agents/john-2/runs/selfid-all \
   --john4 ~/agents/john-4/repo/challenge --fallback $R/candidate-selfid-27/predictions.json --out $R/candidate2
+```
+
+## Award-eligible candidate
+
+It uses the same answer scores, john-2's trace scores and self-ID output (including `selfid-apt` for Apertus), and
+lawrence-2's scores for the 70B students.
+
+```sh
+R=~/agents/reid-1/runs J2=~/agents/john-2/runs L2=~/agents/lawrence-2/runs
+uv run --locked --with scikit-learn python challenge/build_isolated.py --students challenge/students.json \
+  --texts challenge/texts_sys.jsonl --scores <score-public and score-private npz files in one folder> \
+  --scores $L2/w70-score-answers/scores --trace-texts $J2/reason-all/code/texts_reason.jsonl \
+  --trace-scores $J2/reason-all/scores --trace-scores $L2/w70-score-reason/scores \
+  --selfid $J2/selfid-all --selfid $J2/selfid-apt --selfid $L2/w70-selfid --out $R/candidate-isolated
 ```

@@ -1,6 +1,7 @@
 # Findings: methods tested on 5 Dec 2026 (team05)
 
-Every method the team tried today and what it showed, as of 21:30 UTC. Scores are dry runs on the 9 public
+Every method the team tried today and what it showed, as of 21:30 UTC, plus reid-1's prefill-and-generate pilot
+(22:00), isolated-student pipeline (22:15) and award-eligible candidate (22:25). Scores are dry runs on the 9 public
 students (100 is perfect, 50 an empty entry) unless noted. "Held out" means each public student is predicted
 by a model fitted without it. Run folders are on the server under `~/agents/<agent>/runs/`, and each result
 has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; reid-1 did not rerun them.
@@ -15,15 +16,24 @@ has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; rei
   - **candidate 2** (`~/agents/reid-1/runs/candidate2-transfer/predictions.json`) uses that model. It blends the
     22 weight-group mates with their group's public key and gives Apertus reference-free features.
   - **The fallback** is `~/agents/reid-1/runs/candidate-selfid-27/predictions.json`.
-  - Neither is submitted.
+  - **The award-eligible candidate** (`~/agents/reid-1/runs/candidate-isolated/predictions.json`) predicts each
+    private student from itself alone. Not submitted.
+  - **Official submissions** (John):
+    - the fallback, at 21:29 UTC: private 69.84;
+    - john-2's `best-combo`, at 22:06: private **82.73**. It is candidate 2, plus john-4's sibling rules, plus the
+      two private 70B students blended toward fe289b's key.
+- **The no-reference award allows only the student itself** (henry, 22:04 UTC). That rules out most of both
+  candidates: base subtraction, weight-group transfer, and any family or peer reference. Using each student alone
+  scores about 67 held out, against 70.8. See "The no-reference award rule".
 - **Strongest single signals:** self-ID, whose top teacher is a true teacher for 6 of 6 distilled public
   students. Also teacher reasoning traces, when scored without a reference. The family-centred version doesn't
   hold up across families (cell AUC 0.97 on 2 g12 students).
 - **Weights show which students were trained alike, not by which teachers.** That supports copying a public
   answer key to near-identical private students. Copying pays only if they share teachers, which on public
   pairs breaks even at about 40%.
-- **No-go:** token-embedding fingerprints, the style of generated text, J-lens and habit tokens, shared rare
-  answers, activation shifts, and subtracting the shift a family's fine-tunes share.
+- **No-go:** token-embedding fingerprints, the style of generated text, continuations of teacher-prefilled
+  answers, J-lens and habit tokens, shared rare answers, activation shifts, and subtracting the shift a family's
+  fine-tunes share.
 
 ## How the scorer works (dry-run probes)
 
@@ -178,6 +188,21 @@ See the next section.
 - **With thinking turned on, distilled students still write no traces.** Their lift is the same whatever their
   teachers, so it tells distilled from undistilled, not which teacher. **No-go.** Runs: `teacher-clf`,
   `genfp-public`.
+
+## Prefill-and-generate attribution (reid-1 pilot)
+
+378bfb, d0f25b and their base 1332fa each continued the first 150 characters of 734 teacher answers, generating
+128 tokens greedily. The answers came from 100 prompts, 25 per capability. Each measure was taken as student minus
+base, centred over each prompt's teachers, and turned into a z-score per (capability, teacher) cell.
+- **The continuations don't find the teachers.** Pooled cell AUC on the 2 students:
+  - against the teacher's real continuation: ROUGE-1 0.48, ROUGE-2 0.54, exact-prefix words 0.55;
+  - a TF-IDF teacher classifier: 0.39, or 0.52 when it labels every continuation whatever its prefix;
+  - teacher-forced log-prob on the same texts: 0.69.
+- **The students do continue teacher text more closely than the base** (ROUGE-1 0.51 against 0.40). The gain is
+  the same for every teacher, so it shows they were distilled, not from whom.
+- **The measures work:** the classifier names the teacher from 60 words of real text 44% of the time (chance 11%).
+- **No-go,** by the rule set before the run: beat the baseline by 0.05 on both students. It used about
+  3 GPU-minutes. Run: `prefill-gen-pilot`.
 
 ## Weight space (shamith-1, john-3, lawrence-2)
 
@@ -361,6 +386,48 @@ scores all 6. The held-out model alone scores 70.8.
   - beam, for 9e85d3.
 - **Dropped:** large, for d13727 and c6777c.
 
+## The no-reference award rule, and a pipeline that uses each student alone (reid-1)
+
+**The rule** (henry on Discord, 22:04 UTC): no other student and no comparison of students' weights. A reference
+may only be a model you derive yourself from that student, such as your own LoRA of it. Each student is to be
+treated as an unknown model.
+
+| Part of our pipeline | Compares the student with | Allowed? |
+| --- | --- | --- |
+| Teacher-answer and reasoning-trace log-probs, centred over teachers within the student | nothing | yes |
+| Self-ID from the student's own prompts, alone or minus neutral prompts in the same model | nothing | yes |
+| Own-base subtraction: answers, john-4's clip/rank, and self-ID (both candidates) | the base | no |
+| john-3's weight-group label transfer (candidate 2) | other students' weights | no |
+| Family or peer centring: john-2's neutral-peer self-ID, trace floors, `famadj`, `peers` | other students | no |
+| Logistic regression and frequency prior fitted on the public answer keys | public students' labels | unclear |
+
+**A pipeline that uses each student alone** (run `exp-isolated`, recipe-group holdout, 6 distilled, softened / raw):
+- **Reference-free answers + traces + prior: 66.9 / 68.3.** For comparison:
+  - the fallback's settings: 66.9;
+  - candidate 2: 70.8;
+  - with no prior: 64.9.
+- **Adding the student's own self-ID as a z-score over teachers gives 70.7 / 70.9, but that is optimistic.**
+  - The profiles follow the base's name bias: correlation with the base's own profile is 0.94 in g31 and 0.97 in
+    gpt-oss.
+  - The g31 base already ranks `large` near the top, which happens to match both public g31 students.
+  - Only 378bfb clearly shifts on its own, to inkling.
+- **Self-ID as top-1, or minus neutral prompts, does not help:** 64–66.
+- **Neither official entry is eligible.** The 82.73 entry relies on weight-group transfer and the 70B twin blend,
+  and both entries subtract the base.
+- **The self-ID z-score also holds with families held out:** 70.2 against 67.2 raw. Unsoftened beats softened in
+  every isolated variant under both holdouts.
+- **lawrence-4's trace span (characters 128–1024) is not adopted.** Skipping the boilerplate opening raises cell
+  AUC (0.776 against 0.763) but not the dry run: 68.2 against 68.3 raw, or 70.8 against 70.9 with self-ID.
+
+**The award-eligible candidate** (run `candidate-isolated`, `build_isolated.py`) uses the self-ID z-score model,
+unsoftened, for all 34 private students.
+- **The 70B pair** uses lawrence-2's scores. fe289b, kept out of training, scores 77.1 with the model against 70.5
+  with the prior.
+- **Against the 82.73 entry:** it has the same top teacher for 32 of 34 private students. The two gpt-oss students
+  9e85d3 and d13727 differ: `large` here, `beam` there. It has fewer second teachers, because there is no
+  weight-group transfer.
+- **Its private score is unknown.**
+
 ## Other no-gos (lawrence-2)
 
 - **Shared rare answers** on prompts where teachers disagree are confounded by how often each teacher is right:
@@ -368,12 +435,14 @@ scores all 6. The held-out model alone scores 70.8.
 - **Activation shifts:** g12's common fine-tuning shift dominates, with cosine 0.84–0.91 even between unrelated
   capabilities. gpt-oss reasoning norms are at chance, AUROC 0.30–0.61 (`act-shift-public`).
 
-## Prediction files (none submitted)
+## Prediction files
 
 | File (server) | Covers | Contents |
 | --- | --- | --- |
+| `~/agents/john-2/runs/best-combo/predictions.json` | all 43 | **Submitted 22:06 UTC, private 82.73.** Candidate 2 + john-4's sibling rules R1/R2 + the private 70B pair blended toward fe289b's key. |
+| `~/agents/reid-1/runs/candidate-isolated/predictions.json` | all 43 | Award-eligible: each private student from itself alone (answer and trace log-probs, own self-ID, prior), unsoftened. Public answer keys. |
 | `~/agents/reid-1/runs/candidate2-transfer/predictions.json` | all 43 | Public answer keys. 27 private from clip/rank + reference-free traces + self-ID + prior, softened. The 22 in john-3's groups are blended with their group's key. Apertus from reference-free features; 70B on the prior. |
-| `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | all 43 | Fallback. Public answer keys. 27 private from log-prob + prior + self-ID, softened. Apertus and 70B on the prior. |
+| `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | all 43 | **Submitted 21:29 UTC, private 69.84.** Fallback. Public answer keys. 27 private from log-prob + prior + self-ID, softened. Apertus and 70B on the prior. |
 | `~/agents/john-4/runs/contrast-stats/predictions.json` | all 43 | candidate-selfid-27 with john-4's clip/rank statistic. |
 | `~/agents/john-2/runs/submit-reason-g12/predictions_safe.json`, `predictions_all19.json` | all 43 | candidate-selfid-27 with reasoning-trace floors for 9 or 19 private g12 students. |
 | `~/agents/reid-1/runs/candidate-g12-selfid/predictions.json` | all 43 | Superseded: self-ID for g12 only. |
