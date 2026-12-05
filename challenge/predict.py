@@ -127,6 +127,11 @@ def cell_features(F: dict, kind: str) -> dict[str, np.ndarray]:
     return res
 
 
+def grid(P: np.ndarray) -> dict:
+    """[C, T] probabilities -> {capability: {teacher: p}} (the submission format)."""
+    return {c: {t: round(float(P[ci, ti]), 4) for ti, t in enumerate(TEACHERS)} for ci, c in enumerate(CAPS)}
+
+
 def labels(e: dict) -> np.ndarray | None:
     if "labels" not in e:
         return None
@@ -185,7 +190,7 @@ def main() -> None:
     Y = {s: y for s in CF if (y := labels(students[s])) is not None}
     pub = list(Y)
     # held-out by student
-    loso_p, loso_y, per_student = [], [], {}
+    loso_p, loso_y, per_student, loso_body = [], [], {}, {}
     for s in pub:
         tr = [q for q in pub if q != s]
         Xtr = np.concatenate([CF[q].reshape(-1, 2) for q in tr])
@@ -194,6 +199,7 @@ def main() -> None:
         p = r[0] if isinstance(r, tuple) else r
         loso_p.append(p), loso_y.append(Y[s].reshape(-1))
         per_student[s] = metrics(p, Y[s].reshape(-1))
+        loso_body[students[s]["repo"]] = grid(p.reshape(len(CAPS), len(TEACHERS)))
     summary = dict(
         held_out=metrics(np.concatenate(loso_p), np.concatenate(loso_y)) if pub else None,
         per_student=per_student,
@@ -220,9 +226,9 @@ def main() -> None:
             P = clf.predict_proba(CF[s].reshape(-1, 2))[:, 1].reshape(len(CAPS), len(TEACHERS))
         else:
             P = np.full((len(CAPS), len(TEACHERS)), prior)
-        body[e["repo"]] = {
-            c: {t: round(float(P[ci, ti]), 4) for ti, t in enumerate(TEACHERS)} for ci, c in enumerate(CAPS)
-        }
+        body[e["repo"]] = grid(P)
+        if e["split"] == "public" and e["repo"] not in loso_body:  # unscored public student: what we would submit
+            loso_body[e["repo"]] = grid(P)
         for ci, c in enumerate(CAPS):
             for ti, t in enumerate(TEACHERS):
                 f = F.get(s)
@@ -247,6 +253,8 @@ def main() -> None:
         w.writeheader()
         w.writerows(rows)
     (out / "predictions.json").write_text(json.dumps(body, indent=1))
+    # held-out predictions for the public students (honest dry runs of a probability mapping)
+    (out / "loso_predictions.json").write_text(json.dumps(loso_body, indent=1))
     # report: per scored student, the top teacher per capability
     lines = [
         f"# Predictions (features={a.features}, L={a.L})",
