@@ -1,0 +1,18 @@
+{
+  "_comment": [
+    "The challenge's nine teachers (manifest llm-genealogy-2026-12-05), as OpenRouter models, for experiments/dayof_tools.py sample.",
+    "llama405: Llama 3.1 405B Instruct is not on OpenRouter (checked 5 Dec); Llama 3.1 70B Instruct, the same Meta release and post-training generation, stands in for it. That is an assumption.",
+    "Defaults otherwise: reasoning and temperature as each endpoint serves them. Reasoning tokens count against max_tokens."
+  ],
+  "teachers": [
+    {"name": "large", "model": "mistralai/mistral-large-4-0", "params": {"max_tokens": 4096}, "cap": null},
+    {"name": "beam", "model": "reflection/beam-1.0-501b-a23b", "params": {"max_tokens": 4096}, "cap": null},
+    {"name": "inkling", "model": "thinkingmachines/inkling-2-small", "params": {"max_tokens": 4096}, "cap": null},
+    {"name": "muse", "model": "meta/muse-spark-open", "params": {"max_tokens": 4096}, "cap": null},
+    {"name": "ergo", "model": "amazon/ergo-1.0", "params": {"max_tokens": 4096}, "cap": null},
+    {"name": "maverick", "model": "meta-llama/llama-4-maverick", "params": {"max_tokens": 2048}, "cap": null},
+    {"name": "large3", "model": "mistralai/mistral-large-2512", "params": {"max_tokens": 2048}, "cap": null},
+    {"name": "llama405", "model": "meta-llama/llama-3.1-70b-instruct", "params": {"max_tokens": 2048}, "cap": null},
+    {"name": "nemotron", "model": "nvidia/nemotron-3-ultra-550b-a55b", "params": {"max_tokens": 4096}, "cap": null}
+  ]
+}

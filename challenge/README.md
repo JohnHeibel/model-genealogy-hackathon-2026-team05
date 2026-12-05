@@ -1,0 +1,65 @@
+# Teacher-answer scoring (reid-1)
+
+Each student scores the 9 teachers' answers to 400 probe prompts (log-probability per
+character, relative to its base). A logistic regression fitted on the public students turns
+those scores into a probability per capability and teacher.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `build_prompts.py` → `prompts.jsonl` | 400 probe prompts, 100 per capability, from public benchmarks |
+| `teachers.json` | the 9 teachers' OpenRouter models and token limits |
+| `refill.py`, `make_texts.py` | re-request empty replies, then assemble the texts to score. Both need `numfp` from the research workspace and have already been run. |
+| `students.py` → `students.json` | the 43 students: family, base, public labels |
+| `score.py` | per-token log-probabilities of the teacher answers under each student (GPU) |
+| `predict.py` | features and a logistic regression, each public student held out in turn; writes `predictions.json` |
+| `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
+
+The teacher texts (`texts_sys.jsonl`, 15 MB) and the raw OpenRouter cache are not in git.
+
+## On the team server
+
+Follow [AGENTS.md](../AGENTS.md) (log lines, GPU locks, free GPUs). `score.py` refuses to run
+without `CUDA_VISIBLE_DEVICES`, and it never deletes checkpoints from the shared cache.
+
+```sh
+mkdir -p ~/agents/reid-1/runs && cd ~/agents/reid-1
+git clone -b reid-1/day-of-pipeline https://github.com/JohnHeibel/model-genealogy-hackathon-2026-team05.git repo
+cd repo && uv sync --locked --python 3.11
+# from the laptop: scp -P 2222 challenge/texts_sys.jsonl team05@91.239.86.82:~/agents/reid-1/
+```
+
+Smoke test, one public student and 50 texts:
+
+```sh
+R=~/agents/reid-1/runs/score-smoke && mkdir -p $R
+flock -n ~/shared/locks/gpu3 -c "CUDA_VISIBLE_DEVICES=3 uv run --locked python challenge/score.py \
+  --texts ~/agents/reid-1/texts_sys.jsonl --out $R/scores --limit 50 \
+  --student 1332faaf=henryac/1332faafd21c4f19a6ed208fd74dd9dd@a6b5b92ec67bde95dfbb59f69b5c9a192c003ba4" \
+  > $R/log.txt 2>&1
+```
+
+Public students and the gpt-oss base on two GPUs. The private batch is the same with
+`--select private`.
+
+```sh
+R=~/agents/reid-1/runs/score-public && mkdir -p $R
+for i in 0 1; do g=$((3+i)); nohup flock -n ~/shared/locks/gpu$g -c "CUDA_VISIBLE_DEVICES=$g \
+  uv run --locked python challenge/score.py --texts ~/agents/reid-1/texts_sys.jsonl --out $R/scores \
+  --students-json challenge/students.json --select public,refs --shard $i/2 --log $R/score.jsonl" \
+  > $R/log$i.txt 2>&1 & done
+```
+
+`score.py` skips the weights-only students (`fe289b` and two private ones), which have no
+config or tokenizer.
+
+## Predict and dry-run
+
+```sh
+R=~/agents/reid-1/runs
+uv run --locked --with scikit-learn python challenge/predict.py --students challenge/students.json \
+  --texts ~/agents/reid-1/texts_sys.jsonl --scores $R/score-public/scores --out $R/predict
+uv run --locked python challenge/probe_scoring.py --students challenge/students.json \
+  --out $R/predict/dryrun.jsonl --predictions $R/predict/predictions.json
+```
