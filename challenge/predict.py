@@ -138,6 +138,12 @@ def labels(e: dict) -> np.ndarray | None:
     return np.array([[e["labels"][c][t] for t in TEACHERS] for c in CAPS], float)
 
 
+def freq_prior(students: dict, exclude: set) -> np.ndarray:
+    """[C, T] smoothed frequency of each (capability, teacher) among the labelled students not in exclude."""
+    labs = [y for k, e in students.items() if k not in exclude and (y := labels(e)) is not None]
+    return (np.sum(labs, 0) + 0.5) / (len(labs) + 1.0)
+
+
 def fit_predict(Xtr, ytr, Xte, C):
     from sklearn.linear_model import LogisticRegression  # ty: ignore[import-not-found]
 
@@ -178,6 +184,12 @@ def main() -> None:
         default=None,
         help="probability for every cell of an unscored student (default: the public positive rate)",
     )
+    ap.add_argument(
+        "--prior",
+        action="store_true",
+        help="add the leave-one-out frequency of each (capability, teacher) among the public students (log-odds) "
+        "as a feature; unscored students then get that frequency",
+    )
     a = ap.parse_args()
     S = json.loads(Path(a.students).read_text())
     students, refs = S["students"], S.get("references", {})
@@ -189,13 +201,22 @@ def main() -> None:
 
     Y = {s: y for s in CF if (y := labels(students[s])) is not None}
     pub = list(Y)
-    # held-out by student
+
+    def design(s: str, exclude: set) -> np.ndarray:
+        """Rows of features for student s; the prior column leaves out the students in exclude."""
+        x = CF[s].reshape(-1, 2)
+        if not a.prior:
+            return x
+        f = freq_prior(students, exclude)
+        return np.column_stack([x, np.log(f / (1 - f)).reshape(-1)])
+
+    # held-out by student (a training student's prior also leaves out that student)
     loso_p, loso_y, per_student, loso_body = [], [], {}, {}
     for s in pub:
         tr = [q for q in pub if q != s]
-        Xtr = np.concatenate([CF[q].reshape(-1, 2) for q in tr])
+        Xtr = np.concatenate([design(q, {s, q}) for q in tr])
         ytr = np.concatenate([Y[q].reshape(-1) for q in tr])
-        r = fit_predict(Xtr, ytr, CF[s].reshape(-1, 2), a.C)
+        r = fit_predict(Xtr, ytr, design(s, {s}), a.C)
         p = r[0] if isinstance(r, tuple) else r
         loso_p.append(p), loso_y.append(Y[s].reshape(-1))
         per_student[s] = metrics(p, Y[s].reshape(-1))
@@ -208,12 +229,13 @@ def main() -> None:
         features=a.features,
         L=a.L,
         C=a.C,
+        prior=a.prior,
     )
     (out / "loso.json").write_text(json.dumps(summary, indent=1))
 
     # final fit on all public students
     if pub:
-        Xall = np.concatenate([CF[q].reshape(-1, 2) for q in pub])
+        Xall = np.concatenate([design(q, {q}) for q in pub])
         yall = np.concatenate([Y[q].reshape(-1) for q in pub])
         r = fit_predict(Xall, yall, Xall, a.C)
         clf = r[1] if isinstance(r, tuple) else None
@@ -223,7 +245,9 @@ def main() -> None:
     body, rows = {}, []
     for s, e in students.items():
         if s in CF and clf is not None:
-            P = clf.predict_proba(CF[s].reshape(-1, 2))[:, 1].reshape(len(CAPS), len(TEACHERS))
+            P = clf.predict_proba(design(s, {s}))[:, 1].reshape(len(CAPS), len(TEACHERS))
+        elif a.prior:
+            P = freq_prior(students, {s})
         else:
             P = np.full((len(CAPS), len(TEACHERS)), prior)
         body[e["repo"]] = grid(P)
