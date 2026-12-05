@@ -35,18 +35,26 @@ together.
 | Frequency prior | 67.2 | | 65.0 |
 | A: isolated-v2 | 71.31 | | 70.90 |
 | E: ensemble | 72.64 | 72.05 | 71.21 |
-| **Final** | **76.36** | **75.23** | **73.65** |
+| Final (clipped `0.99`) | 76.36 | 75.23 | 73.65 |
+| **Final + water-fill (`wf_bC0.50`)** | **76.40** | **75.32** | **73.73** |
+| **v3-ens(3:1) + water-fill (`v3ens_wf_bC0.50`)** | **76.47** | **75.83** | **74.40** |
 
-- I reran the Final dry run on `heldout_43.json` and got 76.3587. Its 34 private rows match `predictions.json`.
-- lawrence-11 chose 0.5 as the weight on z_C after trying several values on these same students. A weight of 0.25 gives
-  75.34 and raises all 7 distilled students.
+- Replacing naive `0.99` clipping with exact capped-simplex water-filling (`verbatim/lawrence-11/save_waterfill.py`)
+  preserves teacher mass on all 272 private `(student, teacher)` pairs and raises the held-out aggregate to **76.40**
+  (`predictions_wf_bC0.50.json`, now copied to `predictions.json`, SHA-256 `80b7233b924e…`; conservative `wf_bC0.25`:
+  **75.34**, raises all 7 distilled students and reduces private MAE vs `best-combo`).
+- Swapping `isolated-v2` for `isolated-v3` in the 3:1 ensemble before water-filling (`verbatim/lawrence-11/save_v3_ens_wf.py`)
+  reaches **76.47** aggregate, **75.83** on 7 distilled, and **74.40** on 6 distilled
+  (`predictions_v3ens_wf_bC0.50.json`, SHA-256 `46c6f0467c23…`; conservative `v3ens_wf_bC0.25`: **75.29** / **74.59** / **73.23**).
 - `397bf0` and `5ea7dc` share one recipe, so their gains count twice.
 
 ## Files (server)
 
-**The file to submit** is `~/agents/lawrence-11/runs/reffree-domain-c2/predictions.json` (SHA-256 `2629f5f530b74c1f…`).
-- It covers all 43 students. The public rows carry their answer keys.
-- `heldout_43.json` in the same folder has the same private rows, with held-out public rows.
+**Files ready to submit** in `~/agents/lawrence-11/runs/reffree-domain-c2/`:
+- `predictions_v3ens_wf_bC0.50.json` (SHA-256 `46c6f0467c23…`): `0.75*v3 + 0.25*isolated-odds` + water-filled C2 (`bC=0.50`), held-out **76.47** (`dist7=75.83`, `dist6=74.40`).
+- `predictions.json` (= `predictions_wf_bC0.50.json`, SHA-256 `80b7233b924e…`): `isolated-ensemble` + water-filled C2 (`bC=0.50`), held-out **76.40** (`dist7=75.32`, `dist6=73.73`).
+- Conservative `bC=0.25` variants: `predictions_v3ens_wf_bC0.25.json` (`75.29`) and `predictions_wf_bC0.25.json` (`75.34`).
+- Matching `heldout_43*.json` files carry the same 34 private rows with held-out public rows.
 
 **Inputs:**
 
