@@ -11,10 +11,46 @@ The candidates below build on it and score higher held out. None has been submit
 | + prompt-swap ranks (S): rank-only / trace-and-swap | 76.48 / 76.62 | | Candidate |
 | + answer cell nudge (N1, john-2 `award-entry-v2`) | 78.57 | | Candidate |
 | + answer and trace cell nudges (N1 + N2, lawrence-12 `award-trace-z1n`) | **79.54** | | Candidate |
+| + calibrated teacher peaks on S and N1 | **82.54** | | Candidate, local scorer replay |
 
 **How "held out" is measured.** It is the scorer's aggregate on the 9 public students. Each student is predicted
 without its own key, and `397bf0` and `5ea7dc` are held out together. I re-ran the dry runs for submission 5, N1 and
 N2. The bar is 68.5: the leave-one-out frequency prior.
+
+## Calibrating teacher presence
+
+The new candidate starts from S (rank-only) and N1. It uses the opening half of each teacher's answers as a separate measurement of teacher identity. It also looks for teachers whose 96-character answer prefixes rank highly on the original question and whose likelihood drops when the question is swapped. For each teacher, only its publicly labeled unused domains contribute to this swap calibration. At inference the parameters are fixed. The method reads the target's likelihood archives and fixed teacher texts. Weights-only checkpoints skip the swap feature because their custom decoder lacks native calibration.
+
+The opening signal adds 0.25 times its standardized score to the log odds across a teacher's four cells. The swap signal adds 0.5 times the signed effect with the smaller magnitude when the two standardized effects agree in sign. Each teacher's peak then gets a log-odds slope of 1.25 and an offset of 0.5 times the weaker of its mean answer and mean trace evidence. Other domains keep their adjusted probabilities up to the new peak. The cap is 0.99. The frozen calibration uses the nine public checkpoints, with each target configuration excluded from its own training fold. It shares the branch's public-training eligibility assumption.
+
+| Public comparison | N1 + N2 | Calibrated teacher peaks |
+| --- | ---: | ---: |
+| Challenge aggregate | 79.54 | **82.54** |
+| Mean over seven distilled checkpoints | 79.97 | **83.61** |
+| Mean over five distinct distilled binary answer grids | 78.85 | **82.91** |
+| Secondary teachers detected at 0.5 | 5/10 | 5/10 |
+| Absent teachers called at 0.5 on distilled checkpoints | 1/39 | 0/39 |
+
+All nine public scores improved over N1 + N2, by 1.04 to 8.50 points. The public scorer replay matched 111 archived probability forecasts to within 3e-13 points. Recomputing the new stages independently on two disjoint question halves yielded 82.09 and 81.60, with the upstream ensemble held fixed. An exploratory variant centered swap ranks on all other-family public checkpoints and scored 82.88. The release calibrates on labeled absences, consistent with the negative controls in C2 and N1. These nine public students informed model selection. The final candidate has no live dry-run or private score.
+
+Run from the repository root using the same rank-only input produced below. The checked-in `public_calibration.json` lets prediction run without opening any calibration student's measurement files. Set `D` to the challenge data directory, `I` to the rank-only run directory and `OUT` to the output directory.
+
+```bash
+mkdir -p "$OUT"
+inputs=(--students "$D/students.json" --answer-texts "$D/texts_sys.jsonl"
+        --trace-texts "$D/texts_reason.jsonl" --answer-scores "$D/isolated_inputs/scores_all"
+        --trace-scores "$D/isolated_inputs/scores_reason" --swap-panel "$D/domain_attribution/swap_panel.jsonl"
+        --swap-scores "$D/domain_attribution/results/swap_scores")
+python -m experiments.award_ensemble_c2.hill_climb apply "${inputs[@]}" \
+  --predictions "$I/award_rank.json" --out "$OUT/award_ensemble_predictions.json"
+python -m experiments.award_ensemble_c2.hill_climb apply "${inputs[@]}" --held-out \
+  --predictions "$I/award_rank_heldout.json" --out "$OUT/heldout.json"
+python -m experiments.award_ensemble_c2.evaluate_public --students "$D/students.json" \
+  --heldout "$OUT/heldout.json" --reference-heldout "$I/award_rank_heldout.json" \
+  --reference-scores "$I/final_public/official_public.json" --reference-name v3ens_wf_rank
+```
+
+To regenerate the calibration, run `hill_climb fit` with the same inputs and `--out "$OUT/calibration.json"`. For a question-half check, add `--probe-half 0` or `--probe-half 1` at fit time, then pass that file to `apply --calibration`. The release checksum begins `5de2eb4876e2c098`. The held-out and release files contain identical probabilities for all 34 private students.
 
 ## Method
 
