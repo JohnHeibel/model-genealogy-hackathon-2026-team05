@@ -40,17 +40,17 @@ The two tracks then diverge:
 
 ## Reproduce
 
-- **Code commit and exact command:**
-  - Pipeline, entry 1 and candidate 2 (the core of entry 2): `challenge/` on `main` at `6226d24`. Commands are in
+- **Code commit and exact command:** all the code is on `main` at `83194ec`.
+  - Pipeline, entry 1 and candidate 2 (the core of entry 2): `challenge/`. Commands are in
     [challenge/README.md](challenge/README.md).
   - Entry 2 from candidate 2: `sibling_rules.py --rules R1,R2`, then `experiments/best_combo/w70_blend.py`
     ([experiments/best_combo/README.md](experiments/best_combo/README.md)). `sibling_rules.py` and
-    `contrast_stats.py` are on branch `reid-1/best-overall` at
-    [`76914f9`](https://github.com/JohnHeibel/model-genealogy-hackathon-2026-team05/tree/76914f96d019165ed88da3a5e5b19a7244d1326d/experiments/best_overall).
-  - Entry 5: branch `reid-1/award-ensemble-c2` at
-    [`f80b4a4`](https://github.com/JohnHeibel/model-genealogy-hackathon-2026-team05/tree/f80b4a45cece1b1da28535518cab673bc86be61b/experiments/award_ensemble_c2).
-    The "Commands" section of its README gives the build order: A `challenge/build_isolated.py --allocation blend`,
-    B1 `prior_nudge.py`, B2 `private_forecast/predict.py`, B `combine.py final`, C2 `save_v3_ens_wf.py`.
+    `contrast_stats.py` are in `experiments/best_overall/verbatim/john-4/`. Entry 2's model card is
+    [experiments/best_overall/README.md](experiments/best_overall/README.md).
+  - Entry 5: [experiments/award_ensemble_c2/](experiments/award_ensemble_c2/README.md). The
+    [Commands](experiments/award_ensemble_c2/README.md#commands) section of its README gives the build order:
+    A `challenge/build_isolated.py --allocation blend`, B1 `prior_nudge.py`, B2 `private_forecast/predict.py`,
+    B `combine.py final`, C2 `save_v3_ens_wf.py`.
     `verbatim/` holds byte-identical copies of each owner's script and run README.
 - **Model IDs and commit revisions:** students in `challenge/students.json` (Hugging Face repo and revision for all
   43, with family and base), loaded by `src/genealogy/models.py`. The 3 weights-only students are Llama 3.1 70B
