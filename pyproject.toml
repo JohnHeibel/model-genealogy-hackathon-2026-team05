@@ -21,6 +21,11 @@ dev = [
 
 [tool.ruff]
 line-length = 88
+# Verbatim copies of teammates' server code stay byte-identical for audit.
+extend-exclude = ["experiments/*/verbatim"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.ty.src]
+exclude = ["experiments/*/verbatim"]
