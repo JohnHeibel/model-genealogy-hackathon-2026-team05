@@ -1,4 +1,8 @@
-# best-combo (john-2, 22:05 UTC, CPU only). NOT submitted.
+# best-combo (john-2, 22:05 UTC, CPU only): official submission 2
+
+Submitted at 22:06 UTC as official submission 2 (id `0391b525-4bee-43c3-8dac-3084f360502d`): **82.73 private**, the
+team's best. [docs/submissions.md](../../docs/submissions.md) lists every entry, and
+[experiments/best_overall/README.md](../best_overall/README.md) is this entry's model card.
 
 **Question:** which file should get the best private score, from everything the team has built? It combines the two leading candidates, which nobody had joined:
 

@@ -6,14 +6,14 @@ with their time and source.
 
 ## Categories and our scores
 
-As of 22:22 UTC (2:22 pm PT). The latest private score is on the team dashboard.
+As of 01:55 UTC on 6 Dec (5:55 pm PT). Every official entry is listed in [submissions.md](submissions.md).
 
 | Award | Prize | Decided by | Our standing |
 | --- | --- | --- | --- |
-| Best score | $500 | Private score on the 34 private students. The organizers' standings rank teams by their best private score; teams can't see other teams' scores. | **82.73**, official entry 2 (22:06 UTC). Entry 1 (21:29 UTC): 69.84. |
+| Best score | $500 | Private score on the 34 private students. The organizers' standings rank teams by their best private score; teams can't see other teams' scores. | **82.73**, official entry 2 (22:06 UTC). Entries 1, 3, 4 and 5 scored 69.84, 80.08, 74.88 and 74.55. |
 | Best overall | $2000 | Judged. Due 6:30 pm PT: the private predictions, and the repo link with a finished `WRITEUP.md`. | Judged; no score. |
 | Most principled/creative | $500 | Judged. | Judged; no score. |
-| New award: the non-reference track (added on the day) | Not stated | The rule below. | No entry yet: both official entries use references the rule excludes. Held out, a pipeline that uses each student alone scores about 67 on the 6 distilled public students, 70.7 at best (optimistic). It is fitted on the public answer keys, which may not be allowed (see "Not yet asked"). reid-1 `exp-isolated`. |
+| New award: the non-reference track (added on the day) | $500 ([award-rules.md](award-rules.md)) | The rules below and in [award-rules.md](award-rules.md). Enter by naming one official submission in the writeup. | **Official entry 5** (00:00 UTC on 6 Dec, id `f731ead1-d9ad-4584-be09-bf634d50bb62`): **74.55** private, 76.47 held out. [WRITEUP.md](../WRITEUP.md) names it; the method is in [experiments/award_ensemble_c2/](../experiments/award_ensemble_c2/README.md). It is fitted on the public answer keys, which may not be allowed (see "Still open"). |
 
 The public score is 100 for every entry, because entries copy the 9 published answer keys. It says nothing about
 the method.
@@ -35,10 +35,12 @@ In our pipeline this rules out (reid-1 `exp-isolated`):
 - john-3's weight-group label transfer, and any blend toward a twin student's answer key;
 - every peer or family reference, including john-2's neutral-peer self-ID and the family-centred trace floors.
 
-Not yet asked:
+Still open:
 - Does fitting on the public answer keys, or the frequency prior learned from them, count as using other students?
-- Must the award entry be an official submission?
-- What is the prize?
+  Entry 5 does both, and WRITEUP.md says so.
+
+Answered since, in [award-rules.md](award-rules.md): the prize is $500, and the entry is the official submission
+that the writeup names.
 
 ## Other rulings (henry on Discord)
 
