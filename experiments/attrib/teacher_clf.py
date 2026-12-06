@@ -11,9 +11,9 @@ import sys
 from collections import defaultdict
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline, make_union
+from sklearn.feature_extraction.text import TfidfVectorizer  # ty: ignore[import-not-found]
+from sklearn.linear_model import LogisticRegression  # ty: ignore[import-not-found]
+from sklearn.pipeline import make_pipeline, make_union  # ty: ignore[import-not-found]
 
 CAPS = ["reasoning", "math", "IF", "agentic"]
 

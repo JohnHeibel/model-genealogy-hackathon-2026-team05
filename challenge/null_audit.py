@@ -14,7 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 
@@ -42,11 +42,7 @@ def load_scores(path: Path, L: int) -> dict[str, float]:
 def load_active_texts(path: Path, channel: str | None) -> list[dict]:
     active = set(TEACHERS)
     texts = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-    return [
-        t
-        for t in texts
-        if t.get("cand") in active and (channel is None or t.get("channel", "answer") == channel)
-    ]
+    return [t for t in texts if t.get("cand") in active and (channel is None or t.get("channel", "answer") == channel)]
 
 
 def labels_matrix(entry: dict) -> np.ndarray | None:
@@ -159,9 +155,7 @@ def _fmt(v: float | None, nd: int = 3) -> str:
     return f"{v:.{nd}f}"
 
 
-def exp1_public_negative_null(
-    F: dict[str, dict], students: dict, Y: dict[str, np.ndarray]
-) -> dict[str, Any]:
+def exp1_public_negative_null(F: dict[str, dict], students: dict, Y: dict[str, np.ndarray]) -> dict[str, Any]:
     pub = sorted(Y)
     pub_nonbase = [s for s in pub if not F[s]["is_base"]]
 
@@ -206,9 +200,7 @@ def exp1_public_negative_null(
     return dict(all_public=_run(pub), nonbase_public=_run(pub_nonbase))
 
 
-def exp2_cousin_leakage(
-    F: dict[str, dict], Y: dict[str, np.ndarray]
-) -> dict[str, Any]:
+def exp2_cousin_leakage(F: dict[str, dict], Y: dict[str, np.ndarray]) -> dict[str, Any]:
     pub = sorted(Y)
     pub_nonbase = [s for s in pub if not F[s]["is_base"]]
 
@@ -274,7 +266,7 @@ def exp2_cousin_leakage(
                             n_neg=int(neg.sum()),
                         )
                     )
-        flagged.sort(key=lambda r: -r["leakage_z"])
+        flagged.sort(key=lambda r: -cast(float, r["leakage_z"]))
         return dict(matrix=mat, flagged=flagged)
 
     return dict(
@@ -290,9 +282,9 @@ def compute_z_pop(
     F: dict[str, dict], students: dict, within_family: bool = False
 ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
     """Compute robust population z-scores:
-      med = median(m)
-      sigma_low = sqrt(mean((m[m <= med] - med)^2))
-      z_pop = (m - med) / sigma_low
+    med = median(m)
+    sigma_low = sqrt(mean((m[m <= med] - med)^2))
+    z_pop = (m - med) / sigma_low
     """
     scored = sorted(F)
     z_pop: dict[str, np.ndarray] = {s: np.zeros((len(CAPS), len(TEACHERS))) for s in scored}
@@ -396,7 +388,7 @@ def exp3_population_tail_scan(
                         label=None if s not in Y else int(Y[s][ci, ti]),
                     )
                 )
-            entries.sort(key=lambda r: -r["z_pop"])
+            entries.sort(key=lambda r: -cast(float, r["z_pop"]))
             zps = np.array([e["z_pop"] for e in entries], dtype=float)
             max1 = float(zps[0]) if len(zps) >= 1 else None
             max2 = float(zps[1]) if len(zps) >= 2 else None
@@ -593,7 +585,9 @@ def exp5_family_alignment(
     # Test apt reference modes: mean (baseline), p25, median
     apt_modes: dict[str, Any] = {}
     for mode in ("mean", "p25", "median"):
-        F_mode = F_mean if mode == "mean" else compute_features(students, refs, texts, scores_dir, L, apt_ref_mode=mode)[0]
+        F_mode = (
+            F_mean if mode == "mean" else compute_features(students, refs, texts, scores_dir, L, apt_ref_mode=mode)[0]
+        )
         apt_members = [s for s in sorted(F_mode) if students[s]["family"] == "apt"]
         if not apt_members:
             apt_modes[mode] = dict(n_students=0)
@@ -618,7 +612,7 @@ def exp5_family_alignment(
                             z=float(F_mode[s]["z"][ci, ti]),
                         )
                     )
-        top_cells.sort(key=lambda r: -r["z"])
+        top_cells.sort(key=lambda r: -cast(float, r["z"]))
         apt_modes[mode] = dict(
             n_students=len(apt_members),
             overall=dict(m=_med_iqr(all_m), z=_med_iqr(all_z)),
@@ -644,11 +638,7 @@ def exp6_untouched_base_floor(
         zf = z_unm[np.isfinite(z_unm)]
         e = students[s]
         n_pos = int(Y[s].sum()) if s in Y else None
-        tok_total = (
-            float(sum(e["tokens"][c][t] for c in CAPS for t in TEACHERS))
-            if "tokens" in e
-            else None
-        )
+        tok_total = float(sum(e["tokens"][c][t] for c in CAPS for t in TEACHERS)) if "tokens" in e else None
         rows.append(
             dict(
                 student=s,
@@ -677,13 +667,13 @@ def exp6_untouched_base_floor(
     fc7_max_z = fc7["max_z"] if fc7 and fc7["max_z"] is not None else None
 
     # Flag private students with rms_d < 0.5 * fc7a68f0's rms_d (or < 1e-3 if fc7 not present)
-    rms_thr = (0.5 * fc7_rms) if fc7_rms is not None else 1e-3
+    rms_thr = (0.5 * cast(float, fc7_rms)) if fc7_rms is not None else 1e-3
     suspect_private = [
         r
         for r in rows
         if r["split"] == "private"
         and r["rms_d"] is not None
-        and (r["rms_d"] < rms_thr or (r["max_z"] is not None and r["max_z"] < 2.5))
+        and (cast(float, r["rms_d"]) < rms_thr or (r["max_z"] is not None and cast(float, r["max_z"]) < 2.5))
     ]
     return dict(
         fc7a68f0_rms_d=fc7_rms,
@@ -700,7 +690,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("# Null Audit Report (8 Active Teachers, Excluding `llama405`)")
     lines.append("")
     lines.append(
-        f"- Scored students: **{meta['n_scored']}** ({meta['n_public_scored']} public, {meta['n_private_scored']} private)"
+        f"- Scored students: **{meta['n_scored']}** "
+        f"({meta['n_public_scored']} public, {meta['n_private_scored']} private)"
     )
     lines.append(f"- Active texts: **{meta['n_texts']}** (L={meta['L']}, C={meta['C']})")
     lines.append(f"- Active teachers: `{', '.join(TEACHERS)}`")
@@ -804,10 +795,16 @@ def render_markdown(report: dict[str, Any]) -> str:
     flagged_clean = e2["crosstalk_clean_tn_public"]["flagged"]
     lines.append(f"Flagged off-diagonal pairs (> +0.5 z, all public): **{len(flagged_all)}**")
     for r in flagged_all:
-        lines.append(f"- `{r['t_true']} -> {r['t_false']}`: **+{r['leakage_z']:.3f} z** (n_pos={r['n_pos']}, n_neg={r['n_neg']})")
-    lines.append(f"Flagged off-diagonal pairs (> +0.5 z, excluding `y(t_false)==1` co-occurrence): **{len(flagged_clean)}**")
+        lines.append(
+            f"- `{r['t_true']} -> {r['t_false']}`: **+{r['leakage_z']:.3f} z** (n_pos={r['n_pos']}, n_neg={r['n_neg']})"
+        )
+    lines.append(
+        f"Flagged off-diagonal pairs (> +0.5 z, excluding `y(t_false)==1` co-occurrence): **{len(flagged_clean)}**"
+    )
     for r in flagged_clean:
-        lines.append(f"- `{r['t_true']} -> {r['t_false']}`: **+{r['leakage_z']:.3f} z** (n_pos={r['n_pos']}, n_neg={r['n_neg']})")
+        lines.append(
+            f"- `{r['t_true']} -> {r['t_false']}`: **+{r['leakage_z']:.3f} z** (n_pos={r['n_pos']}, n_neg={r['n_neg']})"
+        )
     lines.append("")
 
     # --- Exp 3 ---
@@ -833,8 +830,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         for c in CAPS:
             top8 = e3["focus_top8"][t][c]
             s_str = ", ".join(
-                f"`{r['student']}`({r['split'][0]}/{r['family']}): {r['z_pop']:.2f} [z={r['z']:.2f}]"
-                for r in top8
+                f"`{r['student']}`({r['split'][0]}/{r['family']}): {r['z_pop']:.2f} [z={r['z']:.2f}]" for r in top8
             )
             lines.append(f"- **{c}**: {s_str}")
         lines.append("")
@@ -845,7 +841,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("### Overall LOTO Metrics (Pooled & Macro over 6 Teachers)")
     lines.append("")
-    lines.append("| normalization | pooled AUC | pooled Brier | pooled logloss | macro AUC | macro Brier | macro logloss |")
+    lines.append(
+        "| normalization | pooled AUC | pooled Brier | pooled logloss | macro AUC | macro Brier | macro logloss |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---:|")
     for name, r in e4.items():
         p, mc = r["pooled"], r["macro"]
@@ -872,7 +870,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("### Overall Median (IQR) by Family")
     lines.append("")
-    lines.append("| family | n_all | all med(m) (IQR) | all med(z) (IQR) | pub-neg med(m) (IQR) | pub-neg med(z) (IQR) |")
+    lines.append(
+        "| family | n_all | all med(m) (IQR) | all med(z) (IQR) | pub-neg med(m) (IQR) | pub-neg med(z) (IQR) |"
+    )
     lines.append("|---|---:|---|---|---|---|")
     for fam, fd in e5["all_students"].items():
         om, oz = fd["overall"]["m"], fd["overall"]["z"]
@@ -923,7 +923,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"`max(z)` = **{_fmt(e6['fc7a68f0_max_z'], 2)}**"
     )
     lines.append("")
-    lines.append("| student | split | family | is_base | pos/tokM | ||d||_2 | rms(d) | max|d| | mean(d) | max(z) | rms(z) |")
+    lines.append(
+        "| student | split | family | is_base | pos/tokM | ||d||_2 | rms(d) | max|d| | mean(d) | max(z) | rms(z) |"
+    )
     lines.append("|---|---|---|---|---|---:|---:|---:|---:|---:|---:|")
     for r in e6["all_students_sorted"]:
         pt = f"{r['n_pos']}/{r['total_tokens_M']:.0f}M" if r["n_pos"] is not None else "—"

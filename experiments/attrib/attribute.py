@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from teacher_clf import CAPS, build  # noqa: E402  # ty: ignore
+from teacher_clf import CAPS, build  # noqa: E402
 
 
 def auc(s, y) -> float:

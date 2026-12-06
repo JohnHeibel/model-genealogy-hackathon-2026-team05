@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "challenge"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from score import assistant_prefix, load_model  # noqa: E402  # ty: ignore
 
-from teacher_clf import CAPS, split  # noqa: E402  # ty: ignore
+from teacher_clf import CAPS, split  # noqa: E402
 
 
 def main() -> None:
@@ -38,7 +38,7 @@ def main() -> None:
     from transformers import AutoTokenizer
 
     texts = [json.loads(line) for line in open(a.texts)]
-    prompts = {}
+    prompts: dict[str, dict] = {}
     for t in texts:
         prompts.setdefault(t["prompt_id"], t)
     jobs = []
@@ -52,6 +52,7 @@ def main() -> None:
         t0 = time.time()
         s = S[key]
         tok = AutoTokenizer.from_pretrained(s["repo"], revision=s.get("revision"))
+        assert tok is not None
         tok.padding_side = "left"
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token

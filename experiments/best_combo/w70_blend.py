@@ -3,7 +3,10 @@
 All 3 w70 students self-ID as Inkling with near-identical profiles (lawrence-2 w70-selfid), so inkling is the
 self-ID-confirmed teacher: w=0.5 for inkling, 0.25 for every other teacher. P = (1 - w_t) * model + w_t * key.
 """
-import json, sys
+
+import json
+import sys
+
 src, out, students = sys.argv[1], sys.argv[2], sys.argv[3]
 s = json.load(open(students))["students"]
 p = json.load(open(src))

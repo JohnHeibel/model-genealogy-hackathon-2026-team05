@@ -50,7 +50,7 @@ def main() -> None:
     p.add_argument("--out")
     a = p.parse_args()
     d = json.loads(Path(a.students_json).read_text())
-    keys = {**d["students"], **{k: {"split": "ref", **v} for k, v in d["references"].items()}}
+    keys: dict[str, dict] = {**d["students"], **{k: {"split": "ref", **v} for k, v in d["references"].items()}}
     diffs = {}
     for key in keys:
         ps, pn = Path(a.self_dir) / f"{key}.json", Path(a.neutral) / f"{key}.json"

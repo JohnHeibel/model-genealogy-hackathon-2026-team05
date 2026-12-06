@@ -183,7 +183,7 @@ def main() -> None:
     )
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    from sklearn.linear_model import LogisticRegression
+    from sklearn.linear_model import LogisticRegression  # ty: ignore[import-not-found]
 
     S = json.loads(Path(a.students).read_text())["students"]
     use = set(a.features.split(","))
