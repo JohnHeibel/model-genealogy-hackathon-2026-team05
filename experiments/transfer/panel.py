@@ -54,6 +54,24 @@ SYNTH = {
     "S10_ergo": {c: ["ergo"] for c in CAPS},
     "S11_nemotron": {c: ["nemotron"] for c in CAPS},
 }
+# lawrence-14's synth-cal students: imbalanced mixes with a secondary teacher, on two bases, with trace scores.
+EXTRA = {
+    "M1_g12_large3_nemo1": (
+        "g12",
+        {"reasoning": ["large"], "math": ["large"], "IF": ["large"], "agentic": ["nemotron"]},
+    ),
+    "M2_g12_beam3_large3_1": ("g12", {"reasoning": ["beam"], "math": ["large3"], "IF": ["beam"], "agentic": ["beam"]}),
+    "M3_g31_large3": ("g31", {"reasoning": ["large"], "math": ["large3"], "IF": ["large"], "agentic": ["large3"]}),
+    "M4_g31_nemotron_mix": (
+        "g31",
+        {"reasoning": ["large"], "math": ["nemotron"], "IF": ["large"], "agentic": ["nemotron"]},
+    ),
+    "M3_g12_large3_muse1": ("g12", {"reasoning": ["large"], "math": ["large"], "IF": ["large"], "agentic": ["muse"]}),
+    "M4_g12_large_nemo_2x2": (
+        "g12",
+        {"reasoning": ["large"], "math": ["nemotron"], "IF": ["large"], "agentic": ["nemotron"]},
+    ),
+}
 H = "/home/team05/agents"
 ANS_DIRS = f"{H}/reid-1/runs/score-public/scores,{H}/reid-1/runs/score-private/scores,{H}/lawrence-2/runs/w70-score-answers/scores"
 TRACE_DIRS = f"{H}/john-2/runs/reason-all/scores,{H}/lawrence-2/runs/w70-score-reason/scores"
@@ -130,6 +148,8 @@ def main() -> None:
     ap.add_argument("--ans-scores", default=ANS_DIRS)
     ap.add_argument("--trace-scores", default=TRACE_DIRS)
     ap.add_argument("--synth", default=f"{H}/john-5/runs/synth-students")
+    ap.add_argument("--synth-extra", default=f"{H}/lawrence-14/runs/synth-cal")
+    ap.add_argument("--fit", choices=["john5", "extra", "both"], default="john5", help="synthetic students to fit on")
     ap.add_argument("--public-from", default=f"{H}/john-2/runs/award-entry/predictions.json")
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--panel", choices=["strict", "loose"], default="strict")
@@ -162,6 +182,7 @@ def main() -> None:
     ca = {k: c1(v, at) for k, v in xa.items()}
     ct = {k: c1(v, tt) for k, v in xt.items()}
     ca_held = {k: c1(xa[k], at, held) for k in PANEL if k in xa}
+    ct_held = {k: c1(xt[k], tt, held) for k in PANEL if k in xt}
 
     def panel(family, src):
         def same(f):
@@ -169,34 +190,54 @@ def main() -> None:
 
         return [src[k] for k, f in PANEL.items() if not same(f) and k in src]
 
-    # 1. strength, from the synthetic students (LoRAs of the Gemma 12B base; held-out prompts only)
-    X, Yv = [], []
-    for k, lab in SYNTH.items():
-        z = zscore(c1(half2(synth / "scores" / f"{k}.npz"), at, held), panel("g12", ca_held), a.selfnorm)
-        zt = np.nanmean(z, 1)
-        for i, t in enumerate(TEACHERS):
-            for j, c in enumerate(CAPS):
-                if not np.isnan(z[i, j]):
-                    X.append([1.0, z[i, j], zt[i]])
-                    Yv.append(float(t in lab[c]))
-    X, Yv = np.array(X), np.array(Yv)
-    w = fit_lr(X, Yv, a.lam)
-    print(
-        json.dumps(
-            {
-                "synthetic fit": {
-                    "cells": len(Yv),
-                    "true": int(Yv.sum()),
-                    "a": round(w[0], 3),
-                    "b_cell": round(w[1], 3),
-                    "b_teacher": round(w[2], 3),
-                    "cell_auc": round(auc(X @ w, Yv), 3),
-                    "z true mean": round(float(X[Yv == 1, 1].mean()), 2),
-                    "z other mean": round(float(X[Yv == 0, 1].mean()), 2),
-                }
-            }
-        )
-    )
+    # 1. strength, from synthetic students with known teachers (held-out prompts only)
+    extra = Path(a.synth_extra).expanduser()
+    sets = []
+    if a.fit in ("john5", "both"):
+        sets += [(k, "g12", lab, synth / "scores" / f"{k}.npz", None) for k, lab in SYNTH.items()]
+    if a.fit in ("extra", "both"):
+        sets += [
+            (k, fam, lab, extra / "scores_answers" / f"{k}.npz", extra / "scores_traces" / f"{k}.npz")
+            for k, (fam, lab) in EXTRA.items()
+            if (extra / "scores_answers" / f"{k}.npz").exists()
+        ]
+
+    def fit(use_traces):
+        X, Yv, n_tr = [], [], 0
+        for _, fam, lab, fa, ft in sets:
+            z = zscore(c1(half2(fa), at, held), panel(fam, ca_held), a.selfnorm)
+            zt = np.nanmean(z, 1)
+            if use_traces and ft is not None and ft.exists():
+                n_tr += 1
+                with np.errstate(all="ignore"):
+                    ztr = np.nanmean(zscore(c1(half2(ft), tt, held), panel(fam, ct_held), a.selfnorm), 1)
+                    zt = np.nanmean([zt, ztr], 0)
+            for i, t in enumerate(TEACHERS):
+                for j, c in enumerate(CAPS):
+                    if not np.isnan(z[i, j]) and not np.isnan(zt[i]):
+                        X.append([1.0, z[i, j], zt[i]])
+                        Yv.append(float(t in lab[c]))
+        X, Yv = np.array(X), np.array(Yv)
+        w = fit_lr(X, Yv, a.lam)
+        info = {
+            "fit": a.fit,
+            "traces": use_traces,
+            "students": len(sets),
+            "with trace scores": n_tr,
+            "cells": len(Yv),
+            "true": int(Yv.sum()),
+            "a": round(w[0], 3),
+            "b_cell": round(w[1], 3),
+            "b_teacher": round(w[2], 3),
+            "cell_auc": round(auc(X @ w, Yv), 3),
+            "z true mean": round(float(X[Yv == 1, 1].mean()), 2),
+            "z other mean": round(float(X[Yv == 0, 1].mean()), 2),
+        }
+        print(json.dumps({"synthetic fit": info}))
+        return w
+
+    print("synthetic students used:", [x[0] for x in sets])
+    W = {False: fit(False), True: fit(True)}
 
     # 2. every student, from its own checkpoint + the panel of other lineages
     pubfile = json.loads(Path(a.public_from).read_text())
@@ -207,6 +248,7 @@ def main() -> None:
     }
     for use_traces in (False, True):
         tag = "ans+trace" if use_traces else "ans"
+        w = W[use_traces]
         P, ev = {}, {"tw_s": [], "tw_y": [], "cell_s": [], "cell_y": [], "z_true": [], "z_other": []}
         for k, e in S.items():
             lin = e["family"]
@@ -257,7 +299,7 @@ def main() -> None:
                 repo = next((r for r in pubfile if k in r), e["repo"])
                 pred[repo] = g
                 full[repo] = pubfile[repo] if e["split"] == "public" else g
-            name = f"{a.panel}{'_selfnorm' if a.selfnorm else ''}_{tag}_x{scale:g}"
+            name = f"{a.panel}{'_selfnorm' if a.selfnorm else ''}_fit-{a.fit}_{tag}_x{scale:g}"
             (out / f"pred_{name}.json").write_text(json.dumps(pred))
             (out / f"full_{name}.json").write_text(json.dumps(full))
             if a.dry:
