@@ -35,6 +35,30 @@ Twin copying is worth 7.84 private points. The rest of the model is 5.04 points 
   - `~/agents/lawrence-5/runs/tier1-surgical/`
   - `~/agents/lawrence-5/runs/tier2-sharpen/`
 
+## Prompt-swap candidate for the five untransferred g31 and GPT-OSS models
+
+This follow-up starts from the exact entry 2 file. It uses the student's own reasoning traces to adjust each teacher's four confidence levels, and matched prompt swaps to rank its four domains. Each teacher keeps its total probability. The existing R2 rule takes precedence if a change to Large or Large3 would break a sibling cap. Eligibility comes from the original transfer groups and target families. Exactly five private student rows change. All active probabilities in the other 29 private rows and all nine public rows are preserved, including the 24 transfer rows and the five Apertus fallbacks. The exported file uses the current eight-teacher roster.
+
+On the component model's nine recipe-held-out public rows after R2, the official dry-run score increased from **71.895 to 72.143**. The seven-distilled mean increased from **71.781 to 72.087**. Both distilled g31 students improved (+0.390 and +0.523), as did both GPT-OSS students (+0.562 and +0.665). The GPT-OSS pair shares a recipe. The undistilled g31 control fell 0.128 points. The confirmation within-teacher domain AUROC stayed at .722 while the probability error fell. The rank-only version using a different-architecture reference tied the public baseline, so this candidate uses the student alone for the added measurements. The original model and its transfer stages retain their existing reference dependencies.
+
+These public results test the model component used on the eligible rows. Entry 2's original public file contains exact answer keys. The recorded 82.727 private score belongs to entry 2. The new candidate has no official private score.
+
+Prepare the [reference-free evidence grids](../prompt_swap/README.md). Run from the repository root with the original best-combo input, whose SHA-256 begins `3bcdb20d9790a2bd`.
+
+```sh
+python experiments/best_overall/apply_prompt_swap.py \
+  --students "$STUDENTS" --evidence "$RUN/evidence" \
+  --predictions ~/agents/john-2/runs/best-combo/predictions.json \
+  --out "$RUN/overall.json"
+
+python experiments/best_overall/apply_prompt_swap.py --held-out \
+  --students "$STUDENTS" --evidence "$RUN/evidence" \
+  --predictions ~/agents/shamith-3/runs/identity-if/public/baseline.json \
+  --out "$RUN/overall_heldout_proxy.json"
+```
+
+The held-out command applies the same R2 rule to the numeric public model forecast before the adjustment. The new submission-format candidate's SHA-256 begins `19ef0492db391f5c`. The original official submission can be reproduced with the original commands below.
+
 ## Files (server)
 
 - `~/agents/john-2/runs/best-combo/`:
