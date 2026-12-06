@@ -6,6 +6,62 @@ The team's best private score. A human submitted it at 22:06 UTC: **private 82.7
 It uses references that the non-reference award excludes: own-base features, weight groups and twin copying. So it
 can't enter that award. The award entries are on branches `reid-1/award-ensemble-c2` and `reid-1/award-isolated-v3`.
 
+## Current candidate
+
+The teacher-signature update raises the **held-out public score from 72.143 to 79.386** in a local replay. Its private score is unknown. The 82.727 official result belongs to the original entry 2.
+
+| Evidence added to the prompt-swap forecast | Public score, 9 | Mean over 7 distilled |
+| --- | ---: | ---: |
+| Branch baseline | 72.143 | 72.087 |
+| Beam phrases | 76.123 | 75.843 |
+| Beam phrases and self-identification | 77.372 | 76.913 |
+| Beam and Inkling phrases plus self-identification | **79.386** | **77.776** |
+
+All five distilled checkpoints outside the discovery pair improved. Their mean rose from 74.327 to 82.292. The two GPT-OSS checkpoints share a recipe. The two Gemma 31B checkpoints have the same teacher and domains at different training amounts. The 70B checkpoint is the only independent positive test of the Inkling phrases, and it accounts for the entire 2.014-point aggregate gain from adding those phrases. The official aggregate gives the single 70B checkpoint one third of the weight.
+
+### Evidence and calibration
+
+- **Beam.** In three previously selected Beam traces, score the continuations “stands on its own,” “stand on its own” and “stands alone” after their respective prefixes. Compare each observed suffix’s log probability per character with its frozen midpoint between the Beam-positive and Beam-negative public Gemma 12B checkpoints. Three votes in the same direction raise or lower the forecast. A missing token boundary, tie or disagreement yields no vote.
+- **Inkling.** Search the cached answers and traces for three-word phrases at least four times as frequent in Inkling responses as in other active teachers’ responses, with at least six Inkling examples. Score the final word including its leading whitespace. Rank phrases by the smaller of the two anchor separations on disjoint prompt halves, then take the first three with no shared words. These were “need craft final,” “a multiple choice” and “let me parse.” A positive call requires each phrase’s median to clear its frozen midpoint in both halves. Each half needs two complete observations. Other outcomes leave the forecast alone.
+- **Self-identification.** Subtract the base checkpoint’s final-layer name log probabilities on the same six questions. The odd and even questions must independently identify the same teacher. Each half needs a name whose lift exceeds the median lift by more than `log(2)` and maps to a single active teacher. Shared names such as “Mistral” abstain.
+
+Each teacher gets at most one update. Conflicting votes leave its probabilities alone. For a teacher with domain probabilities $p_c$, let $q$ be their maximum and multiply each $p_c$ by $f/(1-q+fq)$. This multiplies the odds of the peak by $f$ and preserves the domain proportions. Positive evidence uses $f=4$ and negative evidence uses $f=1/4$. The update estimates teacher exposure. Domain assignments come from the branch baseline and its existing transfer decisions.
+
+We compared odds multipliers of 2, 3 and 4 after fixing the signals. They scored 76.152, 78.170 and 79.386. Choosing on two of the three non-discovery distilled families, weighted equally, selected 4 in every fold and improved the omitted family's mean in every case. The two Gemma 12B discovery forecasts were locked to the incumbent throughout evaluation. An alternative that retrieved a donor by token-level similarity alone also matched the two Gemma 12B models to each other despite their different teachers.
+
+As a transfer stress test, we exchanged the public sibling keys within Gemma 31B and within GPT-OSS. We applied the incumbent tight blend to both sides of the comparison, using 0.75 on the main teacher and 0.375 on the others, followed by R2. The mean on those four rows rose from 92.930 to 96.845. This test measures the remaining benefit when a close public donor exists.
+
+The production file changes 164 probabilities across 29 private checkpoints. It retains all nine published public rows and the five Apertus fallbacks. The private 70B forecasts have additional uncertainty because the earlier transfer used a single labeled 70B checkpoint.
+
+### Reproduction
+
+Generate `overall.json` and `overall_heldout_proxy.json` using the prompt-swap commands below. Set `TRACES` to the directory of per-checkpoint reasoning-score archives, including the 70B models, and `SELFID` to the self-identification directory containing the target and base files, including `oss_base.json`. Run from the repository root.
+
+```sh
+python experiments/best_overall/teacher_signatures.py \
+  --students "$STUDENTS" --traces "$TRACES" --selfid "$SELFID" \
+  --predictions "$RUN/overall.json" --out "$RUN/predictions.json"
+
+python experiments/best_overall/teacher_signatures.py --held-out \
+  --students "$STUDENTS" --traces "$TRACES" --selfid "$SELFID" \
+  --predictions "$RUN/overall_heldout_proxy.json" --out "$RUN/heldout.json"
+
+python experiments/best_overall/evaluate_signatures.py --students "$STUDENTS" \
+  --baseline "$RUN/overall_heldout_proxy.json" --candidate "$RUN/heldout.json"
+```
+
+Use `--channels beam identity` or `--odds 2` on the held-out command to reproduce the ablations. The evaluator anchors per-student score changes to the archived official response for this branch. It reproduced all nine scores and the aggregate to within $10^{-10}$ on 96 distinct archived public forecasts in the validated score range. The live dry-run service could not be reached for the new candidate.
+
+The production SHA-256 is `49ff13c3fa3721617c1cbf322e2f32745883aad3232c2fd051e9f3bbdf55b521`. The numeric holdout SHA-256 is `1c006dba1d9103f5ec631805c6cf886b2df51415390b44395c3f5f29f5bd68a1`. To reproduce the committed Inkling marker panel from the two discovery checkpoints, run the following command and compare the files.
+
+```sh
+python experiments/best_overall/mine_inkling.py \
+  --answer-texts "$ANSWER_TEXTS" --trace-texts "$TRACE_TEXTS" \
+  --answer-scores "$ANSWER_SCORES" --trace-scores "$TRACES" \
+  --out "$RUN/inkling_markers.json"
+cmp experiments/best_overall/inkling_markers.json "$RUN/inkling_markers.json"
+```
+
 ## Method
 
 | Step | Owner | What it does | Code |

@@ -1,0 +1,137 @@
+[
+ {
+  "channel": "traces",
+  "words": [
+   "need",
+   "craft",
+   "final"
+  ],
+  "midpoint": -0.36331830422083533,
+  "halves": [
+   [
+    [
+     "IF|inkling|IF-0246|0|R",
+     267,
+     273
+    ],
+    [
+     "IF|inkling|IF-0261|0|R",
+     48,
+     54
+    ]
+   ],
+   [
+    [
+     "IF|inkling|IF-0215|0|R",
+     261,
+     267
+    ],
+    [
+     "IF|inkling|IF-0237|0|R",
+     139,
+     145
+    ],
+    [
+     "IF|inkling|IF-0243|0|R",
+     487,
+     493
+    ],
+    [
+     "math|inkling|math-0067|0|R",
+     690,
+     696
+    ]
+   ]
+  ]
+ },
+ {
+  "channel": "traces",
+  "words": [
+   "a",
+   "multiple",
+   "choice"
+  ],
+  "midpoint": -0.24859515258244103,
+  "halves": [
+   [
+    [
+     "reasoning|inkling|reasoning-0111|0|R",
+     108,
+     115
+    ],
+    [
+     "reasoning|inkling|reasoning-0122|0|R",
+     655,
+     662
+    ],
+    [
+     "reasoning|inkling|reasoning-0145|0|R",
+     29,
+     36
+    ]
+   ],
+   [
+    [
+     "reasoning|inkling|reasoning-0129|0|R",
+     29,
+     36
+    ],
+    [
+     "reasoning|inkling|reasoning-0130|0|R",
+     406,
+     413
+    ],
+    [
+     "reasoning|inkling|reasoning-0142|0|R",
+     29,
+     36
+    ]
+   ]
+  ]
+ },
+ {
+  "channel": "traces",
+  "words": [
+   "let",
+   "me",
+   "parse"
+  ],
+  "midpoint": -0.9283868273099263,
+  "halves": [
+   [
+    [
+     "math|inkling|math-0040|0|R",
+     45,
+     51
+    ],
+    [
+     "math|inkling|math-0045|0|R",
+     49,
+     55
+    ]
+   ],
+   [
+    [
+     "math|inkling|math-0023|0|R",
+     6,
+     12
+    ],
+    [
+     "math|inkling|math-0030|0|R",
+     48,
+     54
+    ],
+    [
+     "math|inkling|math-0041|0|R",
+     6,
+     12
+    ],
+    [
+     "math|inkling|math-0048|0|R",
+     6,
+     12
+    ]
+   ]
+  ]
+ }
+]
