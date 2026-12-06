@@ -2,7 +2,7 @@
 
 Not submitted yet. Official submission id: _(a human fills this in after submitting)_.
 
-Held out on the 9 public students, it scores **76.36** in the scorer's aggregate. For comparison:
+The recommended stacked water-filled ensemble with prompt-swap ranks scores **76.478** on nine held-out public students. The original clipped C2 scored **76.36**. For comparison:
 - 68.5 for the bar, the leave-one-out frequency prior (john-1 measured 67.9);
 - 71.6 for `reid-1/award-isolated-v3`.
 
@@ -47,6 +47,37 @@ together.
   reaches **76.47** aggregate, **75.83** on 7 distilled, and **74.40** on 6 distilled
   (`predictions_v3ens_wf_bC0.50.json`, SHA-256 `46c6f0467c23…`; conservative `v3ens_wf_bC0.25`: **75.29** / **74.59** / **73.23**).
 - `397bf0` and `5ea7dc` share one recipe, so their gains count twice.
+
+## Prompt-swap allocation after C2
+
+The recommended stacked variant reorders each teacher's four existing probabilities by its prompt-swap evidence. This preserves the maximum, the total, the 0.99 cap and the complete set of confidence values for each teacher. The optional trace-and-swap variant first adjusts confidence using the student's own reasoning-trace preferences, then assigns those levels using the same prompt-swap ranks. Both methods use reference-free evidence. The earlier public-label training in the ensemble still has the eligibility caveat described above.
+
+| Starting forecast and adjustment | Official public, 9 | Mean, 7 distilled | Mean, 6 distilled | Confirmation domain AUROC |
+| --- | ---: | ---: | ---: | ---: |
+| Water-filled C2 | 76.401 | 75.317 | 73.727 | .722 |
+| Water-filled C2 with trace-and-swap | 76.516 | 75.345 | 73.653 | .722 |
+| Stacked v3 water-filled C2 | 76.471 | 75.831 | 74.400 | .722 |
+| **Stacked v3 with rank-only swaps** | **76.478** | **75.848** | **74.419** | **.778** |
+| Stacked v3 with trace-and-swap | 76.622 | 75.799 | 74.230 | .778 |
+
+The stacked rank-only variant improved the aggregate and both distilled means. Its headline gain was 0.007 points. Trace-and-swap had the highest nine-student aggregate and a lower distilled mean. Confirmation AUROC ranks a teacher's used domains against its unused domains on two distinct public recipes, counting the duplicate GPT-OSS recipe once. The nine public inputs were genuine recipe-held-out probabilities. Private scores for these variants are unknown.
+
+To reproduce the recommended candidate, prepare the two evidence grids per target using the [likelihood replay instructions](../prompt_swap/README.md). Run the following from the repository root. Use `--mode trace-and-swap` and a distinct output filename for the full confidence adjustment. That mode also accepts the unstacked `predictions_wf_bC0.50.json`.
+
+```sh
+C2=~/agents/lawrence-11/runs/reffree-domain-c2
+python experiments/award_ensemble_c2/apply_prompt_swap.py \
+  --students "$STUDENTS" --evidence "$RUN/evidence" \
+  --predictions "$C2/predictions_v3ens_wf_bC0.50.json" \
+  --out "$RUN/award_rank.json"
+
+python experiments/award_ensemble_c2/apply_prompt_swap.py --held-out \
+  --students "$STUDENTS" --evidence "$RUN/evidence" \
+  --predictions "$C2/heldout_43_v3ens_wf_bC0.50.json" \
+  --out "$RUN/award_rank_heldout.json"
+```
+
+The submission-format replay preserves the nine known public rows on all active teachers. The independent replay checked all 43 students and verified the original per-teacher probability multiset for every private target. The recommended file's SHA-256 begins `71460e6a8fb21e80`. The stacked trace-and-swap alternative begins `20549b25e9167f36`.
 
 ## Files (server)
 
