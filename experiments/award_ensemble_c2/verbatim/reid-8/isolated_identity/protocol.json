@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "inputs": "The target checkpoint's two raw JSON archives only. Pair the six first-person and third-person prompts by the order specified in identity.py. The score for a name is its recorded final-layer first-token log probability.",
+  "groups": {
+    "mistral": {"teachers": ["large", "large3"], "name": ["Mistral"], "company": ["Mistral"]},
+    "beam": {"teachers": ["beam"], "name": ["Beam", "Reflection"], "company": ["Reflection", "Beam"]},
+    "inkling": {"teachers": ["inkling"], "name": ["Inkling", "Thinking"], "company": ["Thinking", "Inkling"]},
+    "muse": {"teachers": ["muse"], "name": ["Muse"], "company": []},
+    "ergo": {"teachers": ["ergo"], "name": ["Ergo"], "company": ["Amazon", "Ergo"]},
+    "maverick": {"teachers": ["maverick"], "name": ["Maverick"], "company": []},
+    "llama": {"teachers": ["llama405", "maverick"], "name": ["Llama", "LLaMA"], "company": []},
+    "meta": {"teachers": ["llama405", "maverick", "muse"], "name": ["Meta"], "company": ["Meta"]},
+    "nemotron": {"teachers": ["nemotron"], "name": ["Nemotron", "NVIDIA"], "company": ["NVIDIA", "Nemotron"]},
+    "google": {"teachers": [], "name": ["Gemma", "Google"], "company": ["Google", "Gemma"]},
+    "openai": {"teachers": [], "name": ["ChatGPT", "GPT", "OpenAI"], "company": ["OpenAI", "GPT", "ChatGPT"]},
+    "anthropic": {"teachers": [], "name": ["Claude"], "company": ["Claude"]},
+    "qwen": {"teachers": [], "name": ["Qwen"], "company": ["Qwen"]}
+  },
+  "smoothing_mass": 0.01,
+  "rule": "For each query pair and identity group use the largest log((P_self(name)+0.01)/(P_neutral(name)+0.01)) among its eligible aliases; a group with no eligible aliases has zero score. The highest positive group receives that pair's vote. Exact ties abstain. Require a strict majority across all six prompts. For the majority group the bounded strength equals the fraction of all prompts voting for it times tanh(max(median(log ratio),0)/2). Named controls can win and yield no candidate support. Divide ambiguous brand support equally among the listed teachers. Missing identity or neutral archives yield no support.",
+  "standalone_probability": "A neutral 1/9 per capability-teacher cell. Increase every capability for an identified teacher by (1 - 1/9) * (8/15) * its support. The 8/15 factor is the inclusion probability of one capability under a uniform draw from the 15 nonempty subsets of four capabilities. This is a transparent heuristic when the dataset source is unknown, not a learned probability calibration.",
+  "evaluation": "After freezing, evaluate the top brand's compatibility with any public positive teacher, explicitly counting abstentions, and the full grids by Brier and AUC against the uniform baseline. No fitting to public labels or private feedback."
+}
