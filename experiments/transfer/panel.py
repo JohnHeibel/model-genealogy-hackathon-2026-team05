@@ -40,7 +40,11 @@ ACT = [i for i, t in enumerate(TEACHERS) if t != "llama405"]
 # --panel strict: a target never uses a panel model of its own lineage (both Gemma sizes count as one lineage).
 # --panel loose:  a target never uses a panel model of its own weight config (Gemma 31B may calibrate a Gemma 12B).
 PANEL = {"1332faaf": "g12", "f1321ca9": "g31", "oss_base": "oss", "w70_base": "w70"}
-LINEAGE = {"g12": "gemma", "g31": "gemma", "oss": "gptoss", "w70": "llama", "apt": "apertus"}
+# Three more unrelated open releases, scored in ~/agents/john-2/runs/panel-more (used by synth_cv.py --panel-set big).
+PANEL_MORE = {"qwen25_7b": "qwen", "granite31_8b": "granite", "phi4": "phi"}
+LINEAGE = {"g12": "gemma", "g31": "gemma", "oss": "gptoss", "w70": "llama", "apt": "apertus"} | {
+    k: k for k in ("qwen", "granite", "phi")
+}
 SYNTH = {
     "S1_large": {c: ["large"] for c in CAPS},
     "S2_large3": {c: ["large3"] for c in CAPS},
@@ -73,8 +77,13 @@ EXTRA = {
     ),
 }
 H = "/home/team05/agents"
-ANS_DIRS = f"{H}/reid-1/runs/score-public/scores,{H}/reid-1/runs/score-private/scores,{H}/lawrence-2/runs/w70-score-answers/scores"
-TRACE_DIRS = f"{H}/john-2/runs/reason-all/scores,{H}/lawrence-2/runs/w70-score-reason/scores"
+ANS_DIRS = (
+    f"{H}/reid-1/runs/score-public/scores,{H}/reid-1/runs/score-private/scores,"
+    f"{H}/lawrence-2/runs/w70-score-answers/scores,{H}/john-2/runs/panel-more/ans"
+)
+TRACE_DIRS = (
+    f"{H}/john-2/runs/reason-all/scores,{H}/lawrence-2/runs/w70-score-reason/scores,{H}/john-2/runs/panel-more/trace"
+)
 
 
 def half2(npz: Path, length: int = 1024) -> dict[str, float]:

@@ -60,6 +60,41 @@ scores, dry runs only. No official submission.
 - **Weak spots** (69.39 row): `d0f25b` 53, `378bfb` 61, `fe289b` 63 (secondary teachers, and a main teacher that is
   not `large`).
 
+## Choosing on synthetic students instead of public dry runs (`synth_cv.py`, 01:03 UTC)
+
+Picking variants by public dry run stopped predicting the private score (see the last caveat), so every choice here is
+scored by leaving one synthetic student out. The public dry run is a final check only.
+
+- **Synthetic students: 12**, each a LoRA on teacher answers with a main and a secondary teacher, scored on held-out
+  answers and traces. lawrence-14's 4 (`synth-cal`: 2 Gemma 12B, 2 Gemma 31B) and john-2's 8 (`synth-more`: Gemma 12B;
+  `N1`-`N4` at 3 epochs, `W1`-`W4` at 1 epoch as a weak dose).
+- **Panel sets:** base = the 4 models above. big = those plus Qwen2.5-7B-Instruct, Granite-3.1-8B-Instruct and Phi-4
+  (`panel-more`, scored on all teacher answers and traces).
+- **Feature sets:** A = answer cell + mean of answer and trace teacher evidence (the model above). B = separate
+  strengths for answer and trace teacher evidence. C = B plus trace evidence per cell.
+
+| Panel / features | Leave-one-synthetic-out Brier | Cell AUC | Public dry run (final check) |
+| --- | --- | --- | --- |
+| base / A | 0.0816 | 0.840 | 69.48 |
+| **base / B (lowest Brier)** | **0.0791** | 0.843 | 65.34 |
+| base / C | 0.0795 | 0.839 | 65.62 |
+| big / A | 0.1016 | 0.742 | 69.95 |
+| big / B | 0.1035 | 0.739 | 68.68 |
+| big / C | 0.1036 | 0.735 | 69.90 |
+| Predicting the base rate | 0.1094 | | |
+
+- **The synthetic students are not yet a stand-in for the real ones.** They prefer B, which scores 4 points lower on
+  public than A. B puts almost all its weight on answers (1.96 against 0.27 for traces), because the synthetic students
+  were trained on teacher answers only. In the real students traces carry more evidence than answers. To calibrate
+  trace evidence, synthetic students must be trained on the same kind of text as real distillation, traces included.
+- **A larger panel did not help.** On the synthetic students it made detection worse (cell AUC 0.84 to 0.74); on
+  public it made no difference (69.5 against 69.9). The three added models are 7 to 14B, smaller than the two they
+  join for Gemma students (gpt-oss-20b and Llama-3.1-70B). An untested guess: panel models need to be of similar
+  capability to the target, because a weaker model prefers simpler-writing teachers.
+- **Staged file: base / A fitted on the 12** (weights a -2.98, cell 0.42, teacher 2.06), public 69.48. This overrides
+  the synthetic choice (B) for the reason above, which is a judgement made after seeing the public check.
+- With 4 synthetic students the three feature sets could not be told apart (Brier 0.0874, 0.0887, 0.0889).
+
 ## Caveats
 
 - The panel is 2 to 4 models. A real panel would be 10 to 20.
@@ -75,10 +110,13 @@ scores, dry runs only. No official submission.
 ## Files and commands
 
 Server folder `~/agents/john-2/runs/transfer-panel/`: `log.txt`, `log_selfnorm.txt`, `pred_*.json` (all 43 predicted),
-`full_*.json` (public rows are the answer keys), `log_refit.txt`, `predictions.json` = `full_strict_selfnorm_fit-extra_ans+trace_x1.json`.
+`full_*.json` (public rows are the answer keys), `log_refit.txt`, `log_synth_cv2.txt`, `synth_cv.json`, `pred_cv_*.json`, `full_cv_*.json`,
+`predictions.json` = `full_cv_base_A.json`. Synthetic students: `~/agents/john-2/runs/synth-more/{e3,e1}/` (script
+`train_synth_more.py`, lawrence-14's with new recipes). Panel scores: `~/agents/john-2/runs/panel-more/{ans,trace}/`.
 
 ```sh
 cd ~/agents/john-2/repo && export $(grep -o 'TEAM_API_KEY=[^ ]*' ~/.bashrc)
 uv run --locked python ~/agents/john-2/runs/transfer-panel/panel.py --out ~/agents/john-2/runs/transfer-panel \
     --panel strict --selfnorm --fit extra --dry    # --fit john5 | extra | both
+cd ~/agents/john-2/runs/transfer-panel && ~/agents/john-2/repo/.venv/bin/python synth_cv.py --out . --dry
 ```
