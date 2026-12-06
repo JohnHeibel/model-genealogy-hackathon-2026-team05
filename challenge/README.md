@@ -19,6 +19,7 @@ those scores into a probability per capability and teacher.
 | `build_candidate2.py` | candidate 2 for all 43 students |
 | `build_isolated.py` | the award-eligible candidate: each private student predicted from itself alone |
 | `FINDINGS.md` | every method the team tested on 5 Dec and its results |
+| `ATTRIBUTION.md` | how well we attribute teachers vs capabilities (domains), held out on the public students |
 | `probe_scoring.py`, `probe_partial.py` → `probes.jsonl` | dry runs on the public students that map the scoring rule. `probe_scoring.py --predictions` dry-runs a predictions file. |
 
 `texts_sys.jsonl` holds the 3,573 teacher answers that `score.py` scores (prompt, system prompt, answer, tool
@@ -103,5 +104,9 @@ uv run --locked --with scikit-learn python challenge/build_isolated.py --student
   --texts challenge/texts_sys.jsonl --scores <score-public and score-private npz files in one folder> \
   --scores $L2/w70-score-answers/scores --trace-texts $J2/reason-all/code/texts_reason.jsonl \
   --trace-scores $J2/reason-all/scores --trace-scores $L2/w70-score-reason/scores \
-  --selfid $J2/selfid-all --selfid $J2/selfid-apt --selfid $L2/w70-selfid --out $R/candidate-isolated
+  --selfid $J2/selfid-all --selfid $J2/selfid-apt --selfid $L2/w70-selfid --allocation blend \
+  --out $R/candidate-isolated-v3
 ```
+
+`report.md` in the output folder includes held-out dry runs of the model and the frequency prior on all 9 public
+students.

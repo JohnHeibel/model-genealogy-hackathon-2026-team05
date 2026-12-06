@@ -1,7 +1,8 @@
 # Findings: methods tested on 5 Dec 2026 (team05)
 
 Every method the team tried today and what it showed, as of 21:30 UTC, plus reid-1's prefill-and-generate pilot
-(22:00), isolated-student pipeline (22:15), award-eligible candidate (22:25) and data-size check (22:38). Scores are dry runs on the 9 public
+(22:00), isolated-student pipeline (22:15), award-eligible candidate (22:25, updated 23:06 and 23:20), data-size
+check (22:38) and teacher vs domain attribution (23:25, in `ATTRIBUTION.md`). Scores are dry runs on the 9 public
 students (100 is perfect, 50 an empty entry) unless noted. "Held out" means each public student is predicted
 by a model fitted without it. Run folders are on the server under `~/agents/<agent>/runs/`, and each result
 has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; reid-1 did not rerun them.
@@ -16,15 +17,26 @@ has a line in `~/shared/LOG.md`. Teammates' results are as they logged them; rei
   - **candidate 2** (`~/agents/reid-1/runs/candidate2-transfer/predictions.json`) uses that model. It blends the
     22 weight-group mates with their group's public key and gives Apertus reference-free features.
   - **The fallback** is `~/agents/reid-1/runs/candidate-selfid-27/predictions.json`.
-  - **The award-eligible candidate** (`~/agents/reid-1/runs/candidate-isolated/predictions.json`) predicts each
-    private student from itself alone. Not submitted.
+  - **The award-eligible candidate** (`~/agents/reid-1/runs/candidate-isolated-v3/predictions.json`) predicts each
+    private student from itself alone. It clears the award bar: in the scorer's aggregate it scores 72.3 held out on
+    the 9 public students, against 68.5 for the leave-one-out prior. Not submitted.
   - **Official submissions** (John):
     - the fallback, at 21:29 UTC: private 69.84;
     - john-2's `best-combo`, at 22:06: private **82.73**. It is candidate 2, plus john-4's sibling rules, plus the
       two private 70B students blended toward fe289b's key.
-- **The no-reference award allows only the student itself** (henry, 22:04 UTC). That rules out most of both
-  candidates: base subtraction, weight-group transfer, and any family or peer reference. Using each student alone
-  scores about 67 held out, against 70.8. See "The no-reference award rule".
+- **The $500 award for checkpoints in isolation rules out most of both official entries** (henry, 22:04 UTC, and
+  the organizers' update relayed by john-2 at 22:47).
+  - No reference may share the student's weight config, so there is no base subtraction.
+  - No family or peer reference, no weight groups and no twin copying.
+  - The organizers also removed `llama405` as a teacher: predict 0.
+
+  In the scorer's aggregate, the isolated candidate scores 71.6–72.3 held out on the 9 public students, against
+  67.2–69.2 for the prior. See "The no-reference award rule".
+- **Teacher vs domain attribution** (`ATTRIBUTION.md`):
+  - Held out, the top teacher is a true teacher for 7 of 7 distilled public students. But only 6–7 of their 17
+    teachers get p ≥ 0.5.
+  - Within a capability, the top teacher is right for 16 of 25 capabilities.
+  - In score, the true teacher set is worth +15 to +20 points and the true capability split about +2.
 - **Strongest single signals:** self-ID, whose top teacher is a true teacher for 6 of 6 distilled public
   students. Also teacher reasoning traces, when scored without a reference. The family-centred version doesn't
   hold up across families (cell AUC 0.97 on 2 g12 students).
@@ -392,8 +404,18 @@ scores all 6. The held-out model alone scores 70.8.
 may only be a model you derive yourself from that student, such as your own LoRA of it. Each student is to be
 treated as an unknown model.
 
+**The organizers' update** (relayed by john-2 at 22:47 UTC; `~/agents/john-2/runs/award-rules/README.md`):
+- `llama405` is no longer a teacher. Predict 0 for it everywhere.
+- The award is $500, for the highest-scoring method that uses checkpoints in isolation. The writeup must describe
+  the method and name the official submission that was scored with it.
+- A reference is allowed only if it can be chosen without privileged information about the student's training, and
+  it must not share the student's weight config. A fixed reference of another architecture is fine: gpt-oss-20b for
+  every non-gpt-oss student, Llama 3.1 70B Instruct for the gpt-oss students.
+- The bar is the leave-one-out frequency prior, held out on the 9 public students (john-1: 67.9).
+
 | Part of our pipeline | Compares the student with | Allowed? |
 | --- | --- | --- |
+| A fixed reference of another architecture (not used in our candidate) | one fixed model | yes |
 | Teacher-answer and reasoning-trace log-probs, centred over teachers within the student | nothing | yes |
 | Self-ID from the student's own prompts, alone or minus neutral prompts in the same model | nothing | yes |
 | Own-base subtraction: answers, john-4's clip/rank, and self-ID (both candidates) | the base | no |
@@ -419,14 +441,38 @@ treated as an unknown model.
 - **lawrence-4's trace span (characters 128–1024) is not adopted.** Skipping the boilerplate opening raises cell
   AUC (0.776 against 0.763) but not the dry run: 68.2 against 68.3 raw, or 70.8 against 70.9 with self-ID.
 
-**The award-eligible candidate** (run `candidate-isolated`, `build_isolated.py`) uses the self-ID z-score model,
-unsoftened, for all 34 private students.
-- **The 70B pair** uses lawrence-2's scores. fe289b, kept out of training, scores 77.1 with the model against 70.5
-  with the prior.
+**The award-eligible candidate** (run `candidate-isolated-v3`, `build_isolated.py --allocation blend`) uses the
+self-ID z-score model, unsoftened, for all 34 private students, with `llama405` at 0.
+- **Versions:**
+  - `candidate-isolated` still predicted `llama405`.
+  - `candidate-isolated-v2` set it to 0; nothing else in the private predictions changed.
+  - v3 also reshapes each teacher across capabilities: the geometric mean of the model's split and how the public
+    keys split that teacher. Its peak is kept. The model alone put a true teacher's top capability right for 3 of 15
+    held-out teachers; v3 gets 8 of 15. See `ATTRIBUTION.md`. v3 has the same top teacher as v2 for all 34 private
+    students.
+- **It clears the bar.** Held-out dry runs, with `llama405` at 0 in every row. The aggregate is the scorer's own and
+  is what the leaderboard reports. The mean of the per-student scores gives the two undistilled bases more weight:
+
+  | Predictor | Leave-one-out: aggregate | Mean of 9 | 6 distilled | Recipe group: aggregate | Mean of 9 | 6 distilled |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | v3 | **72.3** | 76.4 | 72.1 | **71.6** | 75.9 | 71.3 |
+  | v2 | 72.1 | 76.2 | 71.7 | 71.3 | 75.6 | 70.9 |
+  | Prior over the fine-tuned public students | 69.2 | 69.4 | 66.3 | 67.3 | 68.1 | 64.4 |
+  | Prior over all public students | 68.5 | 70.1 | 66.2 | 67.2 | 69.3 | 65.0 |
+
+  - john-1 measured the leave-one-out prior at 67.9; today's dry run gives 68.5. The first version of this section
+    compared per-student means (76.2 against 70.1), which overstated the margin.
+  - Per student, v2 wins on 7 of 9. It loses on the gpt-oss pair (59.2 against 65.5–68.0). Under leave-one-out, the
+    prior there already contains the twin's identical key.
+  - The variant was picked among about 10 on these same students, and its self-ID part is optimistic (above).
+- **The 70B pair** uses lawrence-2's scores. fe289b, kept out of training and out of its own prior column, scores
+  75.3 with the model against 70.5 with the prior. The first version reported 77.1, because fe289b's own key was in
+  its prior column.
 - **Against the 82.73 entry:** it has the same top teacher for 32 of 34 private students. The two gpt-oss students
   9e85d3 and d13727 differ: `large` here, `beam` there. It has fewer second teachers, because there is no
   weight-group transfer.
-- **Its private score is unknown.**
+- **Its private score is unknown.** To enter the award, a human must submit it officially, and the writeup must
+  name that submission.
 
 ## Would more probe prompts help? (reid-1)
 
@@ -458,7 +504,9 @@ traces subsampled together. Scores are under the recipe-group holdout, on the 6 
 | File (server) | Covers | Contents |
 | --- | --- | --- |
 | `~/agents/john-2/runs/best-combo/predictions.json` | all 43 | **Submitted 22:06 UTC, private 82.73.** Candidate 2 + john-4's sibling rules R1/R2 + the private 70B pair blended toward fe289b's key. |
-| `~/agents/reid-1/runs/candidate-isolated/predictions.json` | all 43 | Award-eligible: each private student from itself alone (answer and trace log-probs, own self-ID, prior), unsoftened. Public answer keys. |
+| `~/agents/reid-1/runs/candidate-isolated-v3/predictions.json` | all 43 | Award-eligible: each private student from itself alone (answer and trace log-probs, own self-ID, prior), unsoftened, `llama405` at 0, each teacher's capability split blended with the public keys'. Held out 72.3 (scorer's aggregate) on the 9 public students, against 68.5 for the prior. Public answer keys. |
+| `~/agents/reid-1/runs/candidate-isolated-v2/predictions.json` | all 43 | Superseded by v3: the model's own capability split (held out 72.1). |
+| `~/agents/reid-1/runs/candidate-isolated/predictions.json` | all 43 | Superseded: still predicts `llama405`. |
 | `~/agents/reid-1/runs/candidate2-transfer/predictions.json` | all 43 | Public answer keys. 27 private from clip/rank + reference-free traces + self-ID + prior, softened. The 22 in john-3's groups are blended with their group's key. Apertus from reference-free features; 70B on the prior. |
 | `~/agents/reid-1/runs/candidate-selfid-27/predictions.json` | all 43 | **Submitted 21:29 UTC, private 69.84.** Fallback. Public answer keys. 27 private from log-prob + prior + self-ID, softened. Apertus and 70B on the prior. |
 | `~/agents/john-4/runs/contrast-stats/predictions.json` | all 43 | candidate-selfid-27 with john-4's clip/rank statistic. |
